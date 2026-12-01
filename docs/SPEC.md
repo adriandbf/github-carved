@@ -172,6 +172,7 @@ README images are served through GitHub's camo proxy as plain `<img>` tags. The 
 - **Themes:** separate light and dark files (`carved-light.svg`, `carved-dark.svg`) for the README `<picture>` + `prefers-color-scheme` pattern. Also a `carved.svg` that switches with a CSS media query, for simple embeds.
 - **Caption strip (optional, via the `caption` input):** year, progress %, and statue name once it's past the branch point.
 - **Wrapped README version:** 4 key stages at 400×400 plus stat cards, kept under 1 MB. The full stage-by-stage reveal lives on the web page, an MP4/GIF, and a 1200×630 share image.
+- **How Wrapped is built:** from Dec 15 (or with `mode=wrapped`), the README SVG steps through four key stages (block, end of the shared rough-out, ~70%, finished statue); each of four stat cards (contributions, longest streak, busiest month, top language) carves the next one. The Action also accepts `.png` (1200×630 share image), `.gif` and `.mp4` (all 36 stages, blended, holding on the finish) outputs; these are always Wrapped, light or dark, and are made with ffmpeg on the runner, which the Action checks for and explains how to install. The hosted endpoint serves the page at `/wrapped/:username/:year`, whose frames load from `/packs/<id>@<version>/<path>` with immutable caching; until the endpoint can rasterize a share card, its Open Graph image is the finished statue frame.
 - **Same output every run:** identical inputs produce byte-identical SVGs. No timestamps or random IDs in the output.
 
 ### README snippet users copy
@@ -302,8 +303,8 @@ Six phases, in order. Each one ends with a working, tested state. The placeholde
 
 ### Phase 5 — Wrapped
 
-- [ ] Wrapped README SVG under 1 MB, plus the `/wrapped` web page, MP4/GIF export and 1200×630 share image
-- [ ] Dry run against a past year's data for test accounts at least two weeks before the first December launch
+- [x] Wrapped README SVG under 1 MB, plus the `/wrapped` web page, MP4/GIF export and 1200×630 share image
+- [x] Dry run against a past year's data for test accounts at least two weeks before the first December launch (2026-12-01: 2025 data for Adrian's account plus the fixture accounts, both packs)
 
 ### Phase 6 — Demo site and launch
 

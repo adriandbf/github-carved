@@ -2,7 +2,7 @@
 
 Your GitHub contributions, carved into a marble bust. The block is carved a little more each month and fully revealed in December, with a year-in-review "Wrapped".
 
-> **Status:** early development (phase 3 of 6). The GitHub Action works end to end with a geometric placeholder art pack, and the hosted endpoint is built and load-tested but not deployed yet. The photoreal marble pack is rendered, and the Action downloads its frames from the pack's GitHub Release. See [docs/SPEC.md](docs/SPEC.md) for the full design and build plan.
+> **Status:** early development (phase 5 of 6). The GitHub Action works end to end with a geometric placeholder art pack, and the hosted endpoint is built and load-tested but not deployed yet. The photoreal marble pack is rendered, and the Action downloads its frames from the pack's GitHub Release. December's Wrapped works too: README image, page, share image and video. See [docs/SPEC.md](docs/SPEC.md) for the full design and build plan.
 
 ## Use it in your profile README
 
@@ -41,6 +41,23 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
+In December the image becomes your Wrapped: from Dec 15 it steps through the year's carving with your stats (contributions, longest streak, busiest month, top language). To also get a share image and a video of the whole carve, add more outputs and install ffmpeg first:
+
+```yaml
+- run: sudo apt-get update && sudo apt-get install -y ffmpeg
+- uses: adriandbf/github-carved@main
+  with:
+    github_user_name: ${{ github.repository_owner }}
+    outputs: |
+      dist/carved-light.svg
+      dist/carved-dark.svg?theme=dark
+      dist/wrapped-share.png
+      dist/wrapped.gif
+      dist/wrapped.mp4
+```
+
+The hosted endpoint also has a full Wrapped page at `/wrapped/<you>/<year>`.
+
 Then embed it:
 
 ```html
@@ -56,15 +73,15 @@ Then embed it:
 </picture>
 ```
 
-| Input              | Default                                                    | Purpose                                                                              |
-| ------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `github_user_name` | required                                                   | Whose contributions to read                                                          |
-| `github_token`     | `${{ github.token }}`                                      | A personal access token here enables private contribution counts                     |
-| `outputs`          | `dist/carved-light.svg`, `dist/carved-dark.svg?theme=dark` | One path per line; add `?theme=light\|dark\|auto` and `?mode=monthly\|wrapped\|auto` |
-| `mode`             | `auto`                                                     | `auto` switches to the year-end reveal from December 15                              |
-| `year`             | current year                                               | Render a past year                                                                   |
-| `style_pack`       | `geo-placeholder`                                          | `geo-placeholder` (bundled) or `photoreal-marble` (frames downloaded from a release) |
-| `caption`          | `true`                                                     | Show the year, progress and statue name under the image                              |
+| Input              | Default                                                    | Purpose                                                                                                                                                                                                           |
+| ------------------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `github_user_name` | required                                                   | Whose contributions to read                                                                                                                                                                                       |
+| `github_token`     | `${{ github.token }}`                                      | A personal access token here enables private contribution counts                                                                                                                                                  |
+| `outputs`          | `dist/carved-light.svg`, `dist/carved-dark.svg?theme=dark` | One path per line. `.svg` takes `?theme=light\|dark\|auto` and `?mode=monthly\|wrapped\|auto`; `.png` (share image), `.gif` and `.mp4` (reveal) are Wrapped extras that take `?theme=light\|dark` and need ffmpeg |
+| `mode`             | `auto`                                                     | `auto` switches to the year-end reveal from December 15                                                                                                                                                           |
+| `year`             | current year                                               | Render a past year                                                                                                                                                                                                |
+| `style_pack`       | `geo-placeholder`                                          | `geo-placeholder` (bundled) or `photoreal-marble` (frames downloaded from a release)                                                                                                                              |
+| `caption`          | `true`                                                     | Show the year, progress and statue name under the image                                                                                                                                                           |
 
 ## How carving works
 
@@ -157,7 +174,7 @@ The Worker in `apps/endpoint` serves `GET /carved/<username>.svg?theme=light|dar
    pnpm --filter @carved/endpoint deploy
    ```
 
-For local development, copy `apps/endpoint/.dev.vars.example` to `.dev.vars`, upload the pack with `--local`, and run `pnpm --filter @carved/endpoint dev`. The load test runs the bundled Worker in workerd without a Cloudflare account:
+For local development, copy `apps/endpoint/.dev.vars.example` to `.dev.vars`, upload the pack with `--local`, and run `pnpm --filter @carved/endpoint dev`. To look at pages and images locally (fixture data, no Cloudflare account), run `pnpm --filter @carved/endpoint preview [pack] [port]` and open `/wrapped/adrian-heavy/2026`. The load test runs the bundled Worker in workerd the same way:
 
 ```bash
 pnpm --filter @carved/endpoint load-test
