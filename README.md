@@ -80,6 +80,7 @@ Quiet months can be caught up later. In December the statue is always fully reve
 | `packs/geo-placeholder` | Generated placeholder art pack (PNG frames + manifest)                                            |
 | `tools/geo-placeholder` | Generator for the placeholder pack                                                                |
 | `apps/endpoint`         | Cloudflare Worker for the hosted `/carved/<username>.svg` URL                                     |
+| `tools/sculpt`          | Blender pipeline that carves and renders the photoreal marble pack                                |
 | `tools/fixtures`        | Contribution fixtures in raw GraphQL response form, plus their generator                          |
 | `tools/parity`          | Runs `core` on Node and in workerd and checks the results are identical                           |
 
@@ -153,4 +154,26 @@ For local development, copy `apps/endpoint/.dev.vars.example` to `.dev.vars`, up
 
 ```bash
 pnpm --filter @carved/endpoint load-test
+```
+
+## Rendering the photoreal pack
+
+Needs [Blender](https://www.blender.org/) 5.3+ on your PATH. Fetch the source scans (checksummed; see the family config for sources and licenses), then render every stage and theme:
+
+```bash
+python3 -I tools/sculpt/fetch_sources.py bust-forward
+```
+
+```bash
+blender -b --python-exit-code 1 -P tools/sculpt/sculpt.py -- --family bust-forward
+```
+
+Frames land in `packs/photoreal-marble/` (not committed). For a quick look, add `--stages 0,10,20,35 --themes light --samples 24 --voxel 0.01`. Run the pipeline's tests and refresh the credits with:
+
+```bash
+blender -b --python-exit-code 1 -P tools/sculpt/run_tests.py
+```
+
+```bash
+pnpm credits
 ```

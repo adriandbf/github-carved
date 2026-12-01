@@ -151,6 +151,14 @@ Everything visual lives in a **style pack**, so new art styles (low-poly, sketch
 6. **Export:** WebP (target ≤ 150 KB per frame at 600×600) plus a JPEG fallback. Write paths matching the manifest.
 7. **Reproducible:** one command (`blender -b -P sculpt.py -- --family bust-forward`) rebuilds everything from source models and a seed.
 
+How it is built (`tools/sculpt`):
+
+- Each family is a JSON config in `tools/sculpt/families/`: pack settings, `branchAt`, seed, how far the rough-out is inflated, and per statue its source URL + SHA-256, presentation angle and credit. A statue without a recorded license is rejected.
+- Source scans are not committed. `python3 -I tools/sculpt/fetch_sources.py <family>` downloads them into `tools/sculpt/sources/` and verifies the checksums.
+- Carving uses Blender's bundled OpenVDB: signed distance fields for the block, each bust and the family envelope (union of the busts, inflated). Every voxel gets a removal time from its distance rank (outside first, so each stage removes a similar amount of stone) plus seeded value noise for chisel-like irregularity. Shared stages carve the block to the envelope; statue stages carve the envelope to the statue, keeping the shared cuts. Each stage's leftover stone is polygonized; the statue itself is always the full-detail scan.
+- Frames are 600×600 Cycles renders with a procedural veined marble (subsurface scattering, chisel-tooth bump that fades with the finish), fixed lights and camera, and a plinth and backdrop per theme. The backdrop matches the SVG caption colours. WebP quality steps down until a frame fits 150 KB; a JPEG fallback is written beside it.
+- Rendered frames are not committed (they are hosted as release/R2 assets); `packs/photoreal-marble/manifest.json` is, and `CREDITS.md` is generated from all manifests by `pnpm credits` (CI checks it is current).
+
 This phase needs human art review: the scripts produce the frames, and Adrian approves each statue's look.
 
 ## Rendering and README constraints
@@ -278,9 +286,9 @@ Six phases, in order. Each one ends with a working, tested state. The placeholde
 
 ### Phase 4 — Photoreal pack
 
-- [ ] `tools/sculpt` pipeline reproduces one family (2–3 busts) from source models with one command
-- [ ] Frames meet the size budget; manifest validates; `CREDITS.md` generated
-- [ ] Adrian signs off on the look of every stage and finish level
+- [ ] `tools/sculpt` pipeline reproduces one family (2–3 busts) from source models with one command — pipeline done and reproducible; the family has 1 bust (Laocoön) so far, more scans pending
+- [x] Frames meet the size budget; manifest validates; `CREDITS.md` generated
+- [x] Adrian signs off on the look of every stage and finish level (signed off 2026-12-01 for the Laocoön; pack released as photoreal-marble 1.0.0)
 
 ### Phase 5 — Wrapped
 
