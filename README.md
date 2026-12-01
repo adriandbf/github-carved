@@ -1,10 +1,40 @@
 # GitHub Carved
 
-Your GitHub contributions, carved into a marble bust. The block is carved a little more each month and fully revealed in December, with a year-in-review "Wrapped".
+<p align="center">
+  <img src="apps/web/public/hero.gif" alt="A marble block carved, stage by stage, into a bust of Laocoön" width="300" />
+</p>
 
-> **Status:** early development (phase 5 of 6). The GitHub Action works end to end with a geometric placeholder art pack, and the hosted endpoint is built and load-tested but not deployed yet. The photoreal marble pack is rendered, and the Action downloads its frames from the pack's GitHub Release. December's Wrapped works too: README image, page, share image and video. See [docs/SPEC.md](docs/SPEC.md) for the full design and build plan.
+Your GitHub contributions, carved into a marble bust. The block is carved a little more each month, and in December the finished statue is revealed with your year in review: your Wrapped.
 
-## Use it in your profile README
+> **Status:** pre-release. Everything below works and is tested; the hosted URL and demo site aren't deployed yet, and the `v1` Action tag is created by the first release. See [docs/SPEC.md](docs/SPEC.md) for the design.
+
+## Two ways to use it
+
+|                       | Hosted URL                         | GitHub Action                                     |
+| --------------------- | ---------------------------------- | ------------------------------------------------- |
+| Setup                 | Paste one snippet into your README | Add a workflow to your profile repo               |
+| Contributions counted | Public only                        | Public, plus private with a personal access token |
+| Updates               | Daily, cached at the edge          | On your schedule (daily by default)               |
+| December extras       | Wrapped image and page             | Wrapped image, share image, GIF and MP4           |
+| Art                   | The deployed pack                  | `geo-placeholder` or `photoreal-marble`           |
+
+### Hosted URL
+
+Replace `<domain>` with the hosted site and `<you>` with your username:
+
+```html
+<picture>
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="https://<domain>/carved/<you>.svg?theme=dark"
+  />
+  <img alt="GitHub Carved statue" src="https://<domain>/carved/<you>.svg" />
+</picture>
+```
+
+Your full Wrapped page lives at `https://<domain>/wrapped/<you>/<year>`.
+
+### GitHub Action
 
 Add `.github/workflows/carved.yml` to your profile repository (`<you>/<you>`):
 
@@ -12,7 +42,7 @@ Add `.github/workflows/carved.yml` to your profile repository (`<you>/<you>`):
 name: GitHub Carved
 on:
   schedule:
-    - cron: '17 6 * * *'
+    - cron: '17 6 * * *' # daily; cheap and keeps the repo active
   workflow_dispatch:
 permissions:
   contents: write
@@ -26,7 +56,7 @@ jobs:
           path: ${{ runner.temp }}/carved-packs
           key: carved-photoreal-marble@1.0.0-${{ github.run_id }}
           restore-keys: carved-photoreal-marble@1.0.0-
-      - uses: adriandbf/github-carved@main
+      - uses: adriandbf/github-carved@v1
         with:
           github_user_name: ${{ github.repository_owner }}
           style_pack: photoreal-marble
@@ -41,23 +71,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-In December the image becomes your Wrapped: from Dec 15 it steps through the year's carving with your stats (contributions, longest streak, busiest month, top language). To also get a share image and a video of the whole carve, add more outputs and install ffmpeg first:
-
-```yaml
-- run: sudo apt-get update && sudo apt-get install -y ffmpeg
-- uses: adriandbf/github-carved@main
-  with:
-    github_user_name: ${{ github.repository_owner }}
-    outputs: |
-      dist/carved-light.svg
-      dist/carved-dark.svg?theme=dark
-      dist/wrapped-share.png
-      dist/wrapped.gif
-      dist/wrapped.mp4
-```
-
-The hosted endpoint also has a full Wrapped page at `/wrapped/<you>/<year>`.
-
 Then embed it:
 
 ```html
@@ -71,6 +84,21 @@ Then embed it:
     src="https://raw.githubusercontent.com/<you>/<you>/output/carved-light.svg"
   />
 </picture>
+```
+
+In December the image becomes your Wrapped: from Dec 15 it steps through the year's carving with your stats (contributions, longest streak, busiest month, top language). For a share image and a video of the whole carve too, add outputs and install ffmpeg first:
+
+```yaml
+- run: sudo apt-get update && sudo apt-get install -y ffmpeg
+- uses: adriandbf/github-carved@v1
+  with:
+    github_user_name: ${{ github.repository_owner }}
+    outputs: |
+      dist/carved-light.svg
+      dist/carved-dark.svg?theme=dark
+      dist/wrapped-share.png
+      dist/wrapped.gif
+      dist/wrapped.mp4
 ```
 
 | Input              | Default                                                    | Purpose                                                                                                                                                                                                           |
@@ -93,6 +121,22 @@ Progress through the year is `P = min(T, C / G)`:
 
 Quiet months can be caught up later. In December the statue is always fully revealed; how active you were decides whether its finish is rough, worked or polished.
 
+## FAQ
+
+**How is my statue chosen?** From your username and the year, so it never changes mid-year. Until about April every statue in a family shows the same rough-out, so the reveal stays a surprise.
+
+**My image hasn't updated.** GitHub serves README images through its camo proxy, which caches them for a while. The statue itself only changes once a day, so give it time.
+
+**The Action stopped running.** GitHub disables scheduled workflows in public repositories after 60 days without repository activity. Re-enable it in your repository's **Actions** tab. The daily run usually counts as activity, but if your repo goes quiet, check back.
+
+**Are private contributions counted?** Not by the hosted URL. With the Action, pass a personal access token (with read access to your contributions) as `github_token`.
+
+**Do I need ffmpeg?** Only for the `.png`, `.gif` and `.mp4` Wrapped extras. SVG outputs don't use it; if it's missing the Action tells you the one line to add.
+
+**Can I render a past year?** Yes: set `year` on the Action, or add `?year=` to the hosted URL. Past years always show the finished statue.
+
+**Where do the statues come from?** Open-access 3D scans of classical busts, each with a recorded license; see [CREDITS.md](CREDITS.md).
+
 ## Repository layout
 
 | Path                    | What it is                                                                                        |
@@ -104,6 +148,7 @@ Quiet months can be caught up later. In December the statue is always fully reve
 | `packs/geo-placeholder` | Generated placeholder art pack (PNG frames + manifest)                                            |
 | `tools/geo-placeholder` | Generator for the placeholder pack                                                                |
 | `apps/endpoint`         | Cloudflare Worker for the hosted `/carved/<username>.svg` URL                                     |
+| `apps/web`              | Next.js demo site (static export): live preview, install snippets, statue credits                 |
 | `tools/sculpt`          | Blender pipeline that carves and renders the photoreal marble pack                                |
 | `tools/fixtures`        | Contribution fixtures in raw GraphQL response form, plus their generator                          |
 | `tools/parity`          | Runs `core` on Node and in workerd and checks the results are identical                           |
@@ -213,3 +258,25 @@ pnpm release-pack photoreal-marble
 ```bash
 pnpm --filter @carved/endpoint upload-pack photoreal-marble
 ```
+
+## Demo site
+
+`apps/web` is a Next.js site exported as static files. It is meant to share a domain with the hosted endpoint, which serves `/carved/*`, `/wrapped/*` and `/packs/*`; everything else is the site. Set `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` at build time to turn on privacy-friendly analytics (previews, copied snippets, Wrapped opens).
+
+```bash
+pnpm --filter @carved/web dev
+```
+
+```bash
+pnpm --filter @carved/web build
+```
+
+## Releasing the Action
+
+Releases use [Changesets](https://github.com/changesets/changesets). Add a changeset describing a user-facing change to the Action:
+
+```bash
+pnpm changeset
+```
+
+On `main`, the Release workflow keeps a "chore: release" PR up to date with version bumps and changelogs. Merging it tags `vX.Y.Z`, creates the GitHub release from the changelog, and moves the `vX` tag that workflows pin to (`adriandbf/github-carved@v1`). Nothing is published to npm.
