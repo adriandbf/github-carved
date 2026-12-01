@@ -1,0 +1,48 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+concurrency: release-${{ github.ref }}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release:
+    name: Release PR or Action release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # While changesets are pending, this opens or updates a "chore: release" PR that
+      # bumps versions and writes changelogs. Nothing is published to npm.
+      - id: changesets
+        uses: changesets/action@v2
+        with:
+          version: pnpm changeset version
+          title: 'chore: release'
+          commit: 'chore: release'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # After the release PR is merged there are no pending changesets: tag vX.Y.Z,
+      # create the GitHub release and move the vX tag users pin to (idempotent).
+      - name: Release the Action
+        if: steps.changesets.outputs.hasChangesets == 'false'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/release-action.sh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
