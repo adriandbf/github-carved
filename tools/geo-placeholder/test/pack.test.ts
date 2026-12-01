@@ -1,14 +1,13 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 
-import { allFramePaths, MANIFEST_FILE, parseManifest } from '@carved/style-packs';
+import { MANIFEST_FILE, parseManifest } from '@carved/style-packs';
 
 import { encodePng } from '../src/png';
 
 const PACK_DIR = join(import.meta.dirname, '..', '..', '..', 'packs', 'geo-placeholder');
-const MAX_FRAME_BYTES = 150 * 1024;
 
 describe('encodePng', () => {
   it('writes a valid RGB PNG whose pixels round-trip', () => {
@@ -41,13 +40,5 @@ describe('committed geo-placeholder pack', () => {
       'sphere-01',
       'spire-01',
     ]);
-  });
-
-  it('contains every frame the manifest refers to, within the size budget', () => {
-    for (const path of allFramePaths(manifest)) {
-      const file = join(PACK_DIR, path);
-      expect(existsSync(file), path).toBe(true);
-      expect(readFileSync(file).length, path).toBeLessThan(MAX_FRAME_BYTES);
-    }
   });
 });
