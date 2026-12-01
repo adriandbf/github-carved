@@ -1,0 +1,24 @@
+{
+  "name": "@carved/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Demo site: preview your statue, copy the install snippets, statue credits.",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "typecheck": "next typegen && tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@carved/style-packs": "workspace:*",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@carved/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0"
+  }
+}

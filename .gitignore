@@ -18,3 +18,7 @@ __pycache__/
 packs/photoreal-marble/*
 !packs/photoreal-marble/manifest.json
 .review/
+# Next.js
+.next/
+apps/web/out/
+next-env.d.ts
