@@ -15,8 +15,9 @@ inputs:
     default: ${{ github.token }}
   outputs:
     description: >-
-      Newline-separated SVG paths to write. Append ?theme=light|dark|auto and ?mode=monthly|wrapped|auto
-      to set options per file.
+      Newline-separated paths to write. .svg is the README image (append ?theme=light|dark|auto and
+      ?mode=monthly|wrapped|auto). .png is the 1200x630 Wrapped share image and .gif/.mp4 the Wrapped
+      stage-by-stage reveal (append ?theme=light|dark); these need ffmpeg on the runner.
     required: false
     default: |
       dist/carved-light.svg

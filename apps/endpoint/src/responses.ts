@@ -82,3 +82,36 @@ export function textResponse(
     headers: { 'content-type': 'text/plain; charset=utf-8', ...headers },
   });
 }
+
+/** Pack files are addressed by version, so they never change. */
+export const CACHE_IMMUTABLE = 'public, max-age=31536000, immutable';
+
+const PAGE_CSP =
+  "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+
+export function htmlResponse(html: string, status: number, cacheControl: string): Response {
+  return new Response(html, {
+    status,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': cacheControl,
+      'content-security-policy': PAGE_CSP,
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}
+
+export function binaryResponse(
+  bytes: Uint8Array,
+  contentType: string,
+  cacheControl: string,
+): Response {
+  // Copy into an ArrayBuffer-backed view, which is what Response accepts.
+  return new Response(new Uint8Array(bytes), {
+    headers: {
+      'content-type': contentType,
+      'cache-control': cacheControl,
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}

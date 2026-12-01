@@ -7,6 +7,7 @@ import { CarvedError } from '@carved/core';
 import { ManifestError } from '@carved/style-packs';
 
 import { InputError, parseInputs } from './inputs';
+import { MediaError, runCommand } from './media';
 import { PackDownloadError } from './release-frames';
 import { run } from './run';
 
@@ -15,7 +16,8 @@ const PACKS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'packs');
 /** Hosts the `pack-<id>-v<version>` releases with the frames of packs too large to bundle. */
 const RELEASE_REPOSITORY = 'adriandbf/github-carved';
 /** Workflows persist this with actions/cache (path `${{ runner.temp }}/carved-packs`). */
-const CACHE_DIR = join(process.env.RUNNER_TEMP || tmpdir(), 'carved-packs');
+const TEMP_DIR = process.env.RUNNER_TEMP || tmpdir();
+const CACHE_DIR = join(TEMP_DIR, 'carved-packs');
 const DOWNLOAD_TIMEOUT_MS = 30_000;
 
 async function main(): Promise<void> {
@@ -45,6 +47,8 @@ async function main(): Promise<void> {
       fetch: (url, init) => fetch(url, init),
       timeoutMs: DOWNLOAD_TIMEOUT_MS,
     },
+    runCommand,
+    tempDir: TEMP_DIR,
   });
 }
 
@@ -53,7 +57,8 @@ main().catch((error: unknown) => {
     error instanceof CarvedError ||
     error instanceof ManifestError ||
     error instanceof InputError ||
-    error instanceof PackDownloadError
+    error instanceof PackDownloadError ||
+    error instanceof MediaError
   ) {
     core.setFailed(error.message);
     return;
