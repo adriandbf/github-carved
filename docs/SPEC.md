@@ -140,6 +140,7 @@ Everything visual lives in a **style pack**, so new art styles (low-poly, sketch
 - The `geo-placeholder` pack is small (about 0.7 MB of PNGs), so it is committed under `packs/` and ships inside the Action checkout with no download. Large packs such as photoreal marble use release assets as described below.
 - Every statue carries its credit and license. A build step generates `CREDITS.md` from the manifests.
 - Assets are hosted outside the Action bundle: on GitHub Release assets for the Action and in R2 for the hosted endpoint. The Action downloads only the frame it needs.
+- **Release assets:** each pack version has its own release, tagged `pack-<id>-v<version>` (for example `pack-photoreal-marble-v1.0.0`), created with `--latest=false` so it never shadows an Action release. Its assets are every file of the pack, including the manifest and JPEG fallbacks. Release assets are a flat list, so a pack-relative path becomes an asset name by joining its segments with `__`: `statues/laocoon-01/light/35-rough.webp` → `statues__laocoon-01__light__35-rough.webp`. Segments may use only letters, digits, `.`, `_` and `-`, may not contain `__`, and may not start or end with `_`, so every `__` is a separator and the mapping is reversible. `pnpm release-pack <pack>` (in `packages/style-packs`) checks the manifest's frames are all present and uploads them with the GitHub CLI; `--dry-run` prints the mapping. Pack versions are immutable: changed frames need a new manifest version, and so a new release.
 
 ### Blender pipeline (`tools/sculpt`)
 
@@ -150,6 +151,14 @@ Everything visual lives in a **style pack**, so new art styles (low-poly, sketch
 5. **Render:** Cycles with a single marble material (subsurface scattering, veining), fixed studio lighting and camera, and a plinth/background baked in per theme. Render S stages + 3 finish variants.
 6. **Export:** WebP (target ≤ 150 KB per frame at 600×600) plus a JPEG fallback. Write paths matching the manifest.
 7. **Reproducible:** one command (`blender -b -P sculpt.py -- --family bust-forward`) rebuilds everything from source models and a seed.
+
+How it is built (`tools/sculpt`):
+
+- Each family is a JSON config in `tools/sculpt/families/`: pack settings, `branchAt`, seed, how far the rough-out is inflated, and per statue its source URL + SHA-256, presentation angle and credit. A statue without a recorded license is rejected.
+- Source scans are not committed. `python3 -I tools/sculpt/fetch_sources.py <family>` downloads them into `tools/sculpt/sources/` and verifies the checksums.
+- Carving uses Blender's bundled OpenVDB: signed distance fields for the block, each bust and the family envelope (union of the busts, inflated). Every voxel gets a removal time from its distance rank (outside first, so each stage removes a similar amount of stone) plus seeded value noise for chisel-like irregularity. Shared stages carve the block to the envelope; statue stages carve the envelope to the statue, keeping the shared cuts. Each stage's leftover stone is polygonized; the statue itself is always the full-detail scan.
+- Frames are 600×600 Cycles renders with a procedural veined marble (subsurface scattering, chisel-tooth bump that fades with the finish), fixed lights and camera, and a plinth and backdrop per theme. The backdrop matches the SVG caption colours. WebP quality steps down until a frame fits 150 KB; a JPEG fallback is written beside it.
+- Rendered frames are not committed (they are hosted as release/R2 assets); `packs/photoreal-marble/manifest.json` is, and `CREDITS.md` is generated from all manifests by `pnpm credits` (CI checks it is current).
 
 This phase needs human art review: the scripts produce the frames, and Adrian approves each statue's look.
 
@@ -193,7 +202,7 @@ Published as `adriandbf/github-carved@v1` on the GitHub Marketplace. It's a Java
 | `outputs`          | no       | `dist/carved-light.svg`, `dist/carved-dark.svg?theme=dark` | Newline-separated output paths, with `?theme=light\|dark\|auto` (default `light`; `auto` switches with `prefers-color-scheme`) and `?mode=` options |
 | `mode`             | no       | `auto`                                                     | `monthly`, `wrapped` or `auto` (wrapped from Dec 15)                                                                                                |
 | `year`             | no       | current                                                    | Render a past year (backfill / gallery)                                                                                                             |
-| `style_pack`       | no       | `geo-placeholder` until phase 4 ships `photoreal-marble`   | Which pack to use                                                                                                                                   |
+| `style_pack`       | no       | `geo-placeholder`                                          | Which pack to use: `geo-placeholder` (bundled) or `photoreal-marble` (downloaded from its release)                                                  |
 | `caption`          | no       | `true`                                                     | Show the caption strip                                                                                                                              |
 
 ### Example workflow users copy
@@ -210,9 +219,15 @@ jobs:
   carve:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/cache@v4 # keeps downloaded pack frames between runs
+        with:
+          path: ${{ runner.temp }}/carved-packs
+          key: carved-photoreal-marble@1.0.0-${{ github.run_id }}
+          restore-keys: carved-photoreal-marble@1.0.0-
       - uses: adriandbf/github-carved@v1
         with:
           github_user_name: ${{ github.repository_owner }}
+          style_pack: photoreal-marble
           outputs: |
             dist/carved-light.svg
             dist/carved-dark.svg?theme=dark
@@ -225,7 +240,9 @@ jobs:
 ```
 
 - Outputs go to an `output` branch so the main branch history stays clean.
-- Frames are downloaded from the pack's release assets and cached with `actions/cache`, keyed by pack version.
+- Packs whose frames are in the Action checkout (`geo-placeholder`) are read from it with no network access. A pack whose first frame isn't in the checkout is hosted: the Action plans every output first (`planCarving`), then downloads only the frames those plans use (at most a current and a previous frame per theme) from `https://github.com/adriandbf/github-carved/releases/download/pack-<id>-v<version>/<asset>`, with a 30-second timeout per file.
+- Downloads are cached in `$RUNNER_TEMP/carved-packs/<id>@<version>/<path>`, written to a temporary file and renamed so an interrupted download never leaves a truncated frame. Workflows persist that directory with `actions/cache`, keyed by pack id@version plus the run id, restoring from the id@version prefix, so each run saves any newly needed stage while starting from the last run's frames. Because the directory is split by version, a key that names an older version only costs a download, never a wrong frame.
+- A failed download stops the run with what went wrong and what to do: a missing release (checked with the releases API after a 404) suggests `style_pack: geo-placeholder`; a missing asset, a timeout, a network failure or a server error suggest re-running and reporting it.
 - Exit with a clear, actionable error message for: user not found, an organization login, an API rate limit, or a missing frame.
 
 ## Hosted endpoint and demo site
@@ -278,9 +295,10 @@ Six phases, in order. Each one ends with a working, tested state. The placeholde
 
 ### Phase 4 — Photoreal pack
 
-- [ ] `tools/sculpt` pipeline reproduces one family (2–3 busts) from source models with one command
-- [ ] Frames meet the size budget; manifest validates; `CREDITS.md` generated
-- [ ] Adrian signs off on the look of every stage and finish level
+- [ ] `tools/sculpt` pipeline reproduces one family (2–3 busts) from source models with one command — pipeline done and reproducible; the family has 1 bust (Laocoön) so far, more scans pending
+- [x] Frames meet the size budget; manifest validates; `CREDITS.md` generated
+- [x] Adrian signs off on the look of every stage and finish level (signed off 2026-12-01 for the Laocoön; pack released as photoreal-marble 1.0.0)
+- [ ] Action renders `photoreal-marble` from the pack's release assets — download and caching built and tested with mocked releases; the `pack-photoreal-marble-v1.0.0` release and the R2 upload still need to be run
 
 ### Phase 5 — Wrapped
 

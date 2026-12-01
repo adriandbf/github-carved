@@ -10,3 +10,11 @@ coverage/
 # Source copy of docs/SPEC.md
 /GitHub Carved — Project Spec.pdf
 .dev.vars
+
+# Source scans are fetched by tools/sculpt/fetch_sources.py (checksums are in the family config).
+tools/sculpt/sources/
+__pycache__/
+# Rendered photoreal frames are hosted as release/R2 assets, not committed; the manifest is.
+packs/photoreal-marble/*
+!packs/photoreal-marble/manifest.json
+.review/

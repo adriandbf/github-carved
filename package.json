@@ -16,7 +16,9 @@
     "fixtures:generate": "pnpm --filter @carved/fixtures generate",
     "changeset": "changeset",
     "pack:generate": "pnpm --filter @carved/geo-placeholder generate",
-    "build:action": "pnpm --filter @carved/action build"
+    "build:action": "pnpm --filter @carved/action build",
+    "credits": "pnpm --filter @carved/style-packs credits",
+    "release-pack": "pnpm --filter @carved/style-packs release-pack"
   },
   "devDependencies": {
     "@changesets/cli": "2.29.8",

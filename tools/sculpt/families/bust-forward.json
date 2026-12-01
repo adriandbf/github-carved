@@ -1,0 +1,32 @@
+{
+  "pack": {
+    "id": "photoreal-marble",
+    "version": "1.0.0",
+    "stages": 36,
+    "frameSize": [600, 600],
+    "themes": ["light", "dark"]
+  },
+  "family": {
+    "id": "bust-forward",
+    "branchAt": 0.3,
+    "seed": 20261201,
+    "envelopeInflate": 0.07
+  },
+  "statues": [
+    {
+      "id": "laocoon-01",
+      "name": "Laocoön",
+      "presentYawDegrees": 150,
+      "source": {
+        "file": "laocoon-01/398c0d7ebc1fe15de0f4a44b70ea6e97_normalized_compressed.glb",
+        "url": "https://zenodo.org/records/21243996/files/398c0d7ebc1fe15de0f4a44b70ea6e97_normalized_compressed.glb?download=1",
+        "sha256": "efd5e187029d09e807556850abeb517201d1b3587a60af8fa042a240dba8a724"
+      },
+      "credit": {
+        "source": "Bust of Laocoön, Scan the World, from the SMK Royal Cast Collection, Denmark",
+        "license": "CC0-1.0",
+        "url": "https://zenodo.org/records/21243996"
+      }
+    }
+  ]
+}

@@ -8,7 +8,9 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json && tsc -p test/tsconfig.json && tsc -p scripts/tsconfig.json",
+    "credits": "tsx scripts/credits.ts",
+    "release-pack": "tsx scripts/release-pack.ts"
   },
   "dependencies": {
     "zod": "4.6.7"

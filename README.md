@@ -2,7 +2,7 @@
 
 Your GitHub contributions, carved into a marble bust. The block is carved a little more each month and fully revealed in December, with a year-in-review "Wrapped".
 
-> **Status:** early development (phase 3 of 6). The GitHub Action works end to end with a geometric placeholder art pack, and the hosted endpoint is built and load-tested but not deployed yet. The photoreal marble busts come later. See [docs/SPEC.md](docs/SPEC.md) for the full design and build plan.
+> **Status:** early development (phase 3 of 6). The GitHub Action works end to end with a geometric placeholder art pack, and the hosted endpoint is built and load-tested but not deployed yet. The photoreal marble pack is rendered, and the Action downloads its frames from the pack's GitHub Release. See [docs/SPEC.md](docs/SPEC.md) for the full design and build plan.
 
 ## Use it in your profile README
 
@@ -20,9 +20,16 @@ jobs:
   carve:
     runs-on: ubuntu-latest
     steps:
+      # Keeps the downloaded marble frames between runs; safe to drop if you use geo-placeholder.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/carved-packs
+          key: carved-photoreal-marble@1.0.0-${{ github.run_id }}
+          restore-keys: carved-photoreal-marble@1.0.0-
       - uses: adriandbf/github-carved@main
         with:
           github_user_name: ${{ github.repository_owner }}
+          style_pack: photoreal-marble
           outputs: |
             dist/carved-light.svg
             dist/carved-dark.svg?theme=dark
@@ -56,7 +63,7 @@ Then embed it:
 | `outputs`          | `dist/carved-light.svg`, `dist/carved-dark.svg?theme=dark` | One path per line; add `?theme=light\|dark\|auto` and `?mode=monthly\|wrapped\|auto` |
 | `mode`             | `auto`                                                     | `auto` switches to the year-end reveal from December 15                              |
 | `year`             | current year                                               | Render a past year                                                                   |
-| `style_pack`       | `geo-placeholder`                                          | Which art pack to use                                                                |
+| `style_pack`       | `geo-placeholder`                                          | `geo-placeholder` (bundled) or `photoreal-marble` (frames downloaded from a release) |
 | `caption`          | `true`                                                     | Show the year, progress and statue name under the image                              |
 
 ## How carving works
@@ -80,6 +87,7 @@ Quiet months can be caught up later. In December the statue is always fully reve
 | `packs/geo-placeholder` | Generated placeholder art pack (PNG frames + manifest)                                            |
 | `tools/geo-placeholder` | Generator for the placeholder pack                                                                |
 | `apps/endpoint`         | Cloudflare Worker for the hosted `/carved/<username>.svg` URL                                     |
+| `tools/sculpt`          | Blender pipeline that carves and renders the photoreal marble pack                                |
 | `tools/fixtures`        | Contribution fixtures in raw GraphQL response form, plus their generator                          |
 | `tools/parity`          | Runs `core` on Node and in workerd and checks the results are identical                           |
 
@@ -153,4 +161,38 @@ For local development, copy `apps/endpoint/.dev.vars.example` to `.dev.vars`, up
 
 ```bash
 pnpm --filter @carved/endpoint load-test
+```
+
+## Rendering the photoreal pack
+
+Needs [Blender](https://www.blender.org/) 5.3+ on your PATH. Fetch the source scans (checksummed; see the family config for sources and licenses), then render every stage and theme:
+
+```bash
+python3 -I tools/sculpt/fetch_sources.py bust-forward
+```
+
+```bash
+blender -b --python-exit-code 1 -P tools/sculpt/sculpt.py -- --family bust-forward
+```
+
+Frames land in `packs/photoreal-marble/` (not committed). For a quick look, add `--stages 0,10,20,35 --themes light --samples 24 --voxel 0.01`. Run the pipeline's tests and refresh the credits with:
+
+```bash
+blender -b --python-exit-code 1 -P tools/sculpt/run_tests.py
+```
+
+```bash
+pnpm credits
+```
+
+### Releasing the pack
+
+The Action downloads the frames it needs from the GitHub Release `pack-<id>-v<version>`, and the hosted endpoint reads them from R2. After rendering (and bumping the manifest version if any frame changed), upload both. The release script uses the [GitHub CLI](https://cli.github.com/) and needs write access to the repository; add `--dry-run` to see how each path maps to an asset name (`/` becomes `__`).
+
+```bash
+pnpm release-pack photoreal-marble
+```
+
+```bash
+pnpm --filter @carved/endpoint upload-pack photoreal-marble
 ```
