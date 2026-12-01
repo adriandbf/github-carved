@@ -66,8 +66,9 @@ export interface PlannedFrames {
   readonly currentPath: string;
 }
 
-/** Everything needed to render an SVG, computed without loading any frames. */
+/** Everything needed to render a monthly SVG, computed without loading any frames. */
 export interface CarvingPlan {
+  readonly kind: 'monthly';
   readonly pack: string;
   readonly width: number;
   readonly height: number;
@@ -112,7 +113,7 @@ export async function planCarving(
   const stage = stageForProgress(current.progress, manifest.stages);
   const previousStage = stageForProgress(previous.progress, manifest.stages);
   const finish = current.finish ?? finishLevelFor(current.activityScore, rules);
-  const family = firstFamily(manifest);
+  const family = primaryFamily(manifest);
   const statue = await assignStatue(history.login, year, family.statues);
   const revealed = !isSharedStage(manifest, family, stage);
 
@@ -134,6 +135,7 @@ export async function planCarving(
 
   const month = parseIsoDate(asOf).month;
   const plan: CarvingPlan = {
+    kind: 'monthly',
     pack: `${manifest.id}@${manifest.version}`,
     width: manifest.frameSize[0],
     height: manifest.frameSize[1],
@@ -163,10 +165,11 @@ export function planPlaceholder(options: {
   readonly message: string;
 }): CarvingPlan {
   const { manifest } = options;
-  const family = firstFamily(manifest);
+  const family = primaryFamily(manifest);
   const statue = family.statues[0];
   if (!statue) throw new ManifestError(`Family "${family.id}" has no statues.`);
   return {
+    kind: 'monthly',
     pack: `${manifest.id}@${manifest.version}`,
     width: manifest.frameSize[0],
     height: manifest.frameSize[1],
@@ -185,11 +188,6 @@ export function planPlaceholder(options: {
     title: `GitHub Carved: ${options.message}`,
     overlaySeed: null,
   };
-}
-
-/** A string that changes whenever the SVG rendered from `plan` would change. */
-export function planFingerprint(plan: CarvingPlan): string {
-  return JSON.stringify([RENDER_VERSION, plan]);
 }
 
 /** Loads the planned frames and builds the SVG. */
@@ -247,7 +245,7 @@ function themesFor(theme: ThemeOption): readonly ThemeName[] {
 }
 
 // v1 packs have a single family; families will be chosen per user later.
-function firstFamily(manifest: StyleManifest): StyleFamily {
+export function primaryFamily(manifest: StyleManifest): StyleFamily {
   const family = manifest.families[0];
   if (!family) throw new ManifestError(`Style pack "${manifest.id}" has no families.`);
   return family;
