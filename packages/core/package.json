@@ -1,0 +1,19 @@
+{
+  "name": "@carved/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Contribution fetching, carving progress, statue assignment and Wrapped stats.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p test/tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@carved/fixtures": "workspace:*"
+  }
+}

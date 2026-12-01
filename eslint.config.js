@@ -1,0 +1,56 @@
+import js from '@eslint/js';
+import prettier from 'eslint-config-prettier';
+import tseslint from 'typescript-eslint';
+
+// core and render must run unchanged on Node and Cloudflare Workers, so
+// Node-only modules and globals are banned there. All I/O is injected.
+const NODE_ONLY_MODULES = ['fs', 'path', 'os', 'child_process', 'buffer', 'process', 'crypto'];
+
+const runtimeNeutralRules = {
+  'no-restricted-imports': [
+    'error',
+    {
+      patterns: [
+        { group: ['node:*'], message: 'core/render must not use Node-only APIs.' },
+        ...NODE_ONLY_MODULES.map((name) => ({
+          group: [name, `${name}/*`],
+          message: 'core/render must not use Node-only APIs.',
+        })),
+      ],
+    },
+  ],
+  'no-restricted-globals': [
+    'error',
+    ...['process', 'Buffer', 'require', '__dirname', '__filename', 'global'].map((name) => ({
+      name,
+      message: 'core/render must not use Node-only globals.',
+    })),
+  ],
+};
+
+export default tseslint.config(
+  { ignores: ['**/node_modules/**', '**/dist/**', 'coverage/**'] },
+  js.configs.recommended,
+  ...tseslint.configs.recommendedTypeChecked,
+  {
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/consistent-type-imports': 'error',
+    },
+  },
+  {
+    files: ['packages/core/src/**/*.ts', 'packages/render/src/**/*.ts'],
+    rules: runtimeNeutralRules,
+  },
+  {
+    files: ['**/*.js'],
+    ...tseslint.configs.disableTypeChecked,
+  },
+  prettier,
+);

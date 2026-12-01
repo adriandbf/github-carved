@@ -1,0 +1,16 @@
+{
+  "name": "@carved/render",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Assembles the self-contained statue SVG. Implemented in phase 2.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@carved/core": "workspace:*"
+  }
+}

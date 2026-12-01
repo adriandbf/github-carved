@@ -1,0 +1,318 @@
+# GitHub Carved — Project Spec
+
+Nov 30, 2026 · Adrian
+
+## Overview
+
+GitHub Carved turns a developer's contribution history into a photoreal marble bust that is carved a little more each month and fully revealed in December. It follows the pattern of [Platane/snk](https://github.com/Platane/snk): a GitHub Action generates an SVG that people embed in their profile README.
+
+Three ways to use it:
+
+- **Self-hosted GitHub Action** — runs on a schedule in the user's profile repo and pushes SVGs to an `output` branch. It can count private contributions.
+- **Hosted URL** — no setup. `https://<domain>/carved/<username>.svg` goes straight into a README. Public contributions only.
+- **Wrapped (December)** — a year-in-review where each stat reveal carves the next stage, with a short README version, a full web page, a video and a share image.
+
+Goals: an original, shareable open-source project with real users, worth starring, and a strong resume piece. Design priorities, in order: it looks great, there's no setup friction, the same inputs always give the same output, and running it costs little.
+
+## Key product decisions
+
+These are settled. Build to them unless this doc is updated.
+
+| Decision                  | Choice                                                                                 | Why                                                                      |
+| ------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Art style (v1)            | Photoreal marble, pre-rendered in Blender                                              | Highest visual impact; other styles come later as style packs            |
+| Statue form (v1)          | Busts                                                                                  | Faces read well at README size; classic "carved from a block" shape      |
+| Statue assignment (v1)    | Random but deterministic: hash of username + year                                      | No storage needed; the same user always gets the same statue             |
+| Statue assignment (later) | Chosen from Jan–Mar commit data at a branch point                                      | Early stages are shared within a family, so the switch looks natural     |
+| Carving timeline          | One block per calendar year, full reveal in December                                   | Ties into the Wrapped payoff                                             |
+| What drives carving       | Hybrid: the month caps progress; activity relative to the user's own baseline fills it | Everyone gets a reveal; effort still shows in the finish                 |
+| State                     | None. Everything is recomputed from the GitHub API each run                            | Nothing to corrupt; backfills and regeneration work automatically        |
+| Gallery (later)           | One statue per past year, regenerated on demand                                        | Year-pinned manifests keep old statues unchanged                         |
+| Delivery                  | Both the self-hosted Action and a hosted no-setup URL                                  | The hosted URL grows adoption; the Action adds private stats and control |
+
+## Architecture and tech stack
+
+A TypeScript pnpm monorepo. Shared pure logic runs both in the Action (Node) and in the hosted endpoint (Cloudflare Workers). The art is rendered offline and fetched at runtime.
+
+```text
+GitHub GraphQL API ──contributions──▶ ┌ Shared packages (Node + Workers) ┐ ◀── Style pack frames ◀── Blender pipeline
+(contribution calendar + totals)      │  core · render · style-packs     │     (Release assets + R2)   (offline, tools/sculpt)
+                                      └───────┬──────────────┬───────────┘
+                                   bundled into│              │imported by
+                                              ▼              ▼
+                                    GitHub Action      Cloudflare Worker ◀── Demo site
+                                    (node24, daily)    (hosted URL, KV)      (Next.js)
+                                              │              │
+                        pushes to output branch│              │serves the SVG
+                                              ▼              ▼
+                                            Profile README
+```
+
+The Action and the Worker are thin shells around the same three packages; only the art pipeline runs offline.
+
+**Hard rule:** `core` and `render` use no Node-only APIs (`fs`, `path`, `Buffer`, `process`). All I/O goes through injected `fetch` / loader functions so the same code runs on Node 24 and on Workers.
+
+| Package                | Role                                                                             | Key tech                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `packages/core`        | Fetch contributions, compute progress, assign statues, compute Wrapped stats     | TypeScript, GitHub GraphQL, pure functions                                   |
+| `packages/render`      | Assemble the final SVG: frame image, overlays, CSS animation, stats text, themes | TypeScript, string templating (no DOM)                                       |
+| `packages/style-packs` | Manifest schema, loader and asset resolution                                     | Zod for manifest validation                                                  |
+| `packages/action`      | Thin wrapper: read inputs, call core + render, write files                       | `@actions/core`, bundled with esbuild into `dist/index.js`, `node24` runtime |
+| `apps/endpoint`        | Hosted image URL                                                                 | Cloudflare Workers + R2 + KV cache                                           |
+| `apps/web`             | Demo site: preview, Wrapped page, install instructions                           | Next.js                                                                      |
+| `tools/sculpt`         | Offline Blender pipeline producing stage frames                                  | Blender Python (bpy), Cycles                                                 |
+| `tools/fixtures`       | Recorded contribution calendars for tests                                        | JSON fixtures                                                                |
+
+Tooling: pnpm workspaces, Vitest (unit + SVG snapshot tests), ESLint + Prettier, Changesets for versioning, GitHub Actions CI.
+
+## Core logic
+
+Everything in `packages/core` is a pure function of (username, year, contribution data, rules version). Nothing is stored.
+
+### Data fetching
+
+- GitHub GraphQL `user(login) { createdAt contributionsCollection(from, to) { … } }`. One query per calendar year, because the API limits each query to one year.
+- Fields used: `contributionCalendar.weeks.contributionDays { date contributionCount }`, `totalCommitContributions`, `totalPullRequestContributions`, `totalPullRequestReviewContributions`, `totalIssueContributions`, `restrictedContributionsCount`, `commitContributionsByRepository { repository { nameWithOwner primaryLanguage { name } } contributions { totalCount } }`.
+- Output: one normalized `ContributionHistory` object (daily counts keyed by ISO date, plus yearly totals). Every other function takes this, never raw API responses.
+- Tokens: the Action uses `GITHUB_TOKEN` by default and accepts an optional personal access token for private contributions. The hosted endpoint uses a GitHub App token.
+
+### Progress formula
+
+Progress `P` (0 to 1) is the lower of a time cap and an activity score, so users can catch up after a slow month but can never get ahead of the calendar.
+
+```text
+P(t) = min( T(t), C_ytd(t) / G ),    G = 12 · max( b_min, median(c_1..12) )
+```
+
+- `T(t)`: the fraction of the calendar year elapsed at time t (continuous by day).
+- `C_ytd(t)`: contributions so far this year, with each day capped at 20 to blunt commit spam.
+- `G`: the yearly goal. `c_1..12` are the user's monthly totals (also day-capped) for the 12 full months before Jan 1 of the carved year, so the goal stays fixed all year and a statue never loses progress it has shown. `b_min` is a floor of 8 per month. Only months the account existed for in full count; accounts with under 3 such months use the floor.
+- Stage shown: `floor(P × (S − 1))`, where S is the pack's stage count.
+- **December reveal:** on the Wrapped run, P is forced to 1. The year-end activity score `min(1, C_ytd / G)` picks the **finish level** of the final frame (rough, worked or polished; v1 thresholds 0.5 and 0.9). Low activity still gets a statue, just a rougher one.
+- All constants (20/day cap, 8/month floor, finish thresholds) live in a versioned `rules` object, not scattered through the code.
+
+### Statue assignment
+
+- v1 (`random-v1`): `statue = family.statues[hash(lowercase(username) + ":" + year) mod n]`. Use SHA-256 from Web Crypto, which is available on both Node and Workers.
+- **Branch point:** while P < the family's `branchAt` (default 0.3, roughly April), every statue in the family shows the same shared rough-out frames. The specific statue only appears after the branch point.
+- Later (`commits-v1`): pick the statue from Jan–Mar data (top language, activity pattern) at the branch point. Because the frames before the branch are shared, introducing this never contradicts what users already saw.
+- **Year pinning:** a `rules.json` in the pack registry maps each year to {rules version, assignment rule, pack version}. Past years never change.
+
+### Wrapped stats
+
+Computed from the same `ContributionHistory`: total contributions, commits / PRs / reviews / issues, longest streak, current streak, busiest month, busiest weekday, busiest single day, top 3 languages (by commit contributions per repo), number of repos contributed to, and the year-end finish level.
+
+Edge cases to test: zero contributions, an account created mid-year, a leap year, renamed users (look up by login each run), and organizations (reject with a clear error).
+
+## Style packs and the Blender pipeline
+
+Everything visual lives in a **style pack**, so new art styles (low-poly, sketch, bronze) can be added without touching `core` or `render`. Photoreal marble is pack #1.
+
+### Manifest (validated with Zod)
+
+```json
+{
+  "id": "photoreal-marble",
+  "version": "1.0.0",
+  "stages": 36,
+  "frameSize": [600, 600],
+  "themes": ["light", "dark"],
+  "families": [
+    {
+      "id": "bust-forward",
+      "branchAt": 0.3,
+      "sharedFrames": "families/bust-forward/shared/{theme}/{stage}.webp",
+      "statues": [
+        {
+          "id": "stoic-01",
+          "name": "The Stoic",
+          "frames": "statues/stoic-01/{theme}/{stage}.webp",
+          "finishes": ["rough", "worked", "polished"],
+          "credit": { "source": "…", "license": "CC0", "url": "…" }
+        }
+      ]
+    }
+  ]
+}
+```
+
+- Stages below `branchAt × stages` resolve to `sharedFrames`; the rest resolve to the statue's own `frames`. The final stage has one frame per finish level.
+- Every statue carries its credit and license. A build step generates `CREDITS.md` from the manifests.
+- Assets are hosted outside the Action bundle: on GitHub Release assets for the Action and in R2 for the hosted endpoint. The Action downloads only the frame it needs.
+
+### Blender pipeline (`tools/sculpt`)
+
+1. **Source models:** classical busts from open-access 3D scans (Scan The World, Smithsonian Open Access, museum CC0 collections). Check each license and record it in the manifest.
+2. **Normalize:** scale, centre and orient every bust in a family to the same block dimensions and camera framing.
+3. **Shared rough-out:** build the family envelope (the union of all its busts, slightly inflated and smoothed). Shared stages carve from the block down to this envelope.
+4. **Carve order:** voxelize or chunk the block. Give each chunk a removal time based on its distance from the target surface (outside first), with noise so the cuts look hand-chiseled. Reaching the surface last gives rough → detail.
+5. **Render:** Cycles with a single marble material (subsurface scattering, veining), fixed studio lighting and camera, and a plinth/background baked in per theme. Render S stages + 3 finish variants.
+6. **Export:** WebP (target ≤ 150 KB per frame at 600×600) plus a JPEG fallback. Write paths matching the manifest.
+7. **Reproducible:** one command (`blender -b -P sculpt.py -- --family bust-forward`) rebuilds everything from source models and a seed.
+
+This phase needs human art review: the scripts produce the frames, and Adrian approves each statue's look.
+
+## Rendering and README constraints
+
+README images are served through GitHub's camo proxy as plain `<img>` tags. The output SVG has to be fully self-contained.
+
+- **No scripts, no external resources.** Frames are embedded as base64 `data:` URIs inside `<image>`. Fonts are either system fonts or embedded as subset WOFF2.
+- **Size budget:** each SVG is at most 1 MB. A monthly SVG holds two frames (last month and this month); target ≤ 400 KB.
+- **Animation:** CSS `@keyframes` only. The monthly SVG crossfades from last month's frame to this month's, with a vector overlay of chisel strikes and falling dust/chips (seeded from username + month, so it's deterministic). It plays once on load and then holds.
+- **Themes:** separate light and dark files (`carved-light.svg`, `carved-dark.svg`) for the README `<picture>` + `prefers-color-scheme` pattern. Also a `carved.svg` that switches with a CSS media query, for simple embeds.
+- **Caption strip (optional, via the `caption` input):** year, progress %, and statue name once it's past the branch point.
+- **Wrapped README version:** 4 key stages at 400×400 plus stat cards, kept under 1 MB. The full stage-by-stage reveal lives on the web page, an MP4/GIF, and a 1200×630 share image.
+- **Same output every run:** identical inputs produce byte-identical SVGs. No timestamps or random IDs in the output.
+
+### README snippet users copy
+
+```html
+<picture>
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="https://raw.githubusercontent.com/<user>/<user>/output/carved-dark.svg"
+  />
+  <img
+    alt="GitHub Carved statue"
+    src="https://raw.githubusercontent.com/<user>/<user>/output/carved-light.svg"
+  />
+</picture>
+```
+
+## GitHub Action
+
+Published as `adriandbf/github-carved@v1` on the GitHub Marketplace. It's a JavaScript action (`runs.using: node24`) with a committed `dist/index.js`.
+
+### Inputs
+
+| Input              | Required | Default                                         | Purpose                                                             |
+| ------------------ | -------- | ----------------------------------------------- | ------------------------------------------------------------------- |
+| `github_user_name` | yes      | —                                               | Whose contributions to read                                         |
+| `github_token`     | no       | `${{ github.token }}`                           | A personal access token here enables private contribution counts    |
+| `outputs`          | no       | `dist/carved-light.svg`, `dist/carved-dark.svg` | Newline-separated output paths, with `?theme=` and `?mode=` options |
+| `mode`             | no       | `auto`                                          | `monthly`, `wrapped` or `auto` (wrapped from Dec 15)                |
+| `year`             | no       | current                                         | Render a past year (backfill / gallery)                             |
+| `style_pack`       | no       | `photoreal-marble`                              | Which pack to use                                                   |
+| `caption`          | no       | `true`                                          | Show the caption strip                                              |
+
+### Example workflow users copy
+
+```yaml
+name: GitHub Carved
+on:
+  schedule:
+    - cron: '17 6 * * *' # daily; cheap and keeps the repo active
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  carve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: adriandbf/github-carved@v1
+        with:
+          github_user_name: ${{ github.repository_owner }}
+          outputs: |
+            dist/carved-light.svg
+            dist/carved-dark.svg?theme=dark
+      - uses: crazy-max/ghaction-github-pages@v4
+        with:
+          target_branch: output
+          build_dir: dist
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+```
+
+- Outputs go to an `output` branch so the main branch history stays clean.
+- Frames are downloaded from the pack's release assets and cached with `actions/cache`, keyed by pack version.
+- Exit with a clear, actionable error message for: user not found, an organization login, an API rate limit, or a missing frame.
+
+## Hosted endpoint and demo site
+
+### Hosted endpoint (`apps/endpoint`)
+
+Cloudflare Workers + R2 + KV. R2 has no egress fees, which matters because every response carries roughly 200–400 KB of embedded frames.
+
+- **Routes:** `GET /carved/:username.svg?theme=light|dark&year=YYYY&mode=monthly|wrapped`, plus `GET /health`.
+- **Data cache:** each user's `ContributionHistory` is stored in KV for 24 hours. Progress changes slowly, so a daily refresh is plenty.
+- **Response cache:** `Cache-Control: public, s-maxage=86400, stale-while-revalidate=604800`, plus ETags derived from (user, stage, theme, pack version).
+- **Auth:** a GitHub App installation token, refreshed by the worker. No personal access tokens in production.
+- **Limits:** per-IP rate limiting on cache misses. If GitHub rate-limits us, serve the last cached image, or a neutral "block awaiting the chisel" placeholder for unknown users.
+- **Scope:** public contributions only. The README for the hosted option points people to the Action for private counts.
+
+### Demo site (`apps/web`)
+
+Next.js. Its job is adoption: preview, then share, then install.
+
+- **Home:** enter a username to see your statue live (calls the endpoint), with copy buttons for the hosted URL snippet and the Action workflow YAML.
+- **Wrapped page:** `/wrapped/:username/:year` shows the full stage-by-stage reveal with stat cards, a download for the MP4/GIF, and an Open Graph share image.
+- **Gallery (later):** `/gallery/:username` lists one statue per year.
+- **Statue pages:** credits and license for each source sculpture.
+- **Analytics:** privacy-friendly only (for example Plausible or Cloudflare Web Analytics). Track previews, installs copied and Wrapped shares.
+
+## Build plan
+
+Six phases, in order. Each one ends with a working, tested state. The placeholder art pack comes before Blender, so the slow art work never blocks the rest of the pipeline.
+
+### Phase 1 — Monorepo and core
+
+- [x] pnpm monorepo with `core`, `render`, `style-packs`, `action`; CI runs lint, typecheck and tests
+- [x] GraphQL fetch → `ContributionHistory`, fixtures for heavy, sparse, new and zero-activity users (synthetic for now; replace with recorded calendars)
+- [x] Progress formula, statue assignment and Wrapped stats implemented with unit tests for every edge case listed above
+- [x] A CI job runs `core` under both Node and the Workers runtime (Miniflare/workerd) and checks the results match
+
+### Phase 2 — Placeholder pack and Action end to end
+
+- [ ] `geo-placeholder` pack: procedurally generated stage frames (a block carving into a simple shape), with 2 statues and a shared rough-out
+- [ ] `render` builds monthly SVGs with crossfade + chip overlay and light/dark themes; snapshot tests; byte-identical across runs
+- [ ] Action bundled to `dist/`, with a CI check that fails if `dist/` is stale
+- [ ] Tested live on Adrian's own profile repo through the `output` branch
+
+### Phase 3 — Hosted endpoint
+
+- [ ] Worker serves the placeholder pack from R2 with the KV data cache and HTTP caching
+- [ ] GitHub App auth, rate-limit fallback, and a placeholder for unknown users
+- [ ] Load test: 1,000 cached requests served without any GitHub API calls
+
+### Phase 4 — Photoreal pack
+
+- [ ] `tools/sculpt` pipeline reproduces one family (2–3 busts) from source models with one command
+- [ ] Frames meet the size budget; manifest validates; `CREDITS.md` generated
+- [ ] Adrian signs off on the look of every stage and finish level
+
+### Phase 5 — Wrapped
+
+- [ ] Wrapped README SVG under 1 MB, plus the `/wrapped` web page, MP4/GIF export and 1200×630 share image
+- [ ] Dry run against a past year's data for test accounts at least two weeks before the first December launch
+
+### Phase 6 — Demo site and launch
+
+- [ ] Next.js site: preview, copy snippets, Wrapped page, statue credits
+- [ ] Marketplace listing, `v1` tag, Changesets release flow
+- [ ] Project README with an animated GIF at the top, a hosted vs Action comparison, and an FAQ (including the 60-day schedule note)
+
+## Gotchas, conventions and future work
+
+### Gotchas
+
+- **Scheduled workflows get disabled:** GitHub turns off scheduled workflows on public repos after 60 days without repo activity. Run daily, test whether the Action's pushes to `output` count as activity, and document the fix (re-enable it in the Actions tab).
+- **Camo caching:** GitHub's image proxy may serve a stale image for a while. Document it; don't fight it.
+- **API year limit:** `contributionsCollection` covers at most one year per query, so history needs one query per year.
+- **Statue licensing:** classical sculptures are public domain, but 3D scans carry their own licenses. Never ship a model without a recorded license.
+- **Bundle drift:** a stale `dist/` is the most common way Actions break. CI must catch it.
+- **Timezones:** contribution dates come back as calendar days. Treat them as-is, and never do timezone math with the local-time getters.
+
+### Conventions
+
+- Commits: Conventional Commits (`type: description`), a clean working tree before each commit, and no `Co-Authored-By` or other trailer lines.
+- Name any test records, accounts or fixtures "Adrian".
+- Strict TypeScript, no `any` in `core`. Every public function in `core` has tests.
+- Keep this spec as `docs/SPEC.md` in the repo and update it when a decision changes.
+
+### Future work (not in v1)
+
+- Commit-based statue assignment (`commits-v1`) at the branch point
+- More style packs: low-poly, sketch, bronze
+- More families: full figures, reliefs
+- Year gallery page and gallery SVG
+- Team/org statues (a shared block carved by the whole org)

@@ -1,0 +1,16 @@
+{
+  "name": "@carved/style-packs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Style pack manifest schema, loading and frame resolution.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,11 @@
+node_modules/
+coverage/
+.wrangler/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Source copy of docs/SPEC.md
+/GitHub Carved — Project Spec.pdf
