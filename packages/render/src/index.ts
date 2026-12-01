@@ -1,2 +1,3 @@
-// SVG assembly (frames, chip overlay, crossfade, themes) lands in phase 2.
-export {};
+export * from './carving';
+export * from './encoding';
+export * from './svg';

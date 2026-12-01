@@ -53,3 +53,15 @@ describe('parseManifest', () => {
     expect(() => parseManifest({ ...validManifest(), stages: 1 })).toThrow(/stages/);
   });
 });
+
+describe('branch point validation', () => {
+  it('rejects a branch point after the final stage', () => {
+    expect(() =>
+      parseManifest({
+        ...validManifest(),
+        stages: 2,
+        families: [{ ...validManifest().families[0]!, branchAt: 0.9 }],
+      }),
+    ).toThrow(/branches after the final stage/);
+  });
+});

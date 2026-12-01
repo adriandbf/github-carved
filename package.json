@@ -14,7 +14,9 @@
     "test": "vitest run",
     "parity": "pnpm --filter @carved/parity parity",
     "fixtures:generate": "pnpm --filter @carved/fixtures generate",
-    "changeset": "changeset"
+    "changeset": "changeset",
+    "pack:generate": "pnpm --filter @carved/geo-placeholder generate",
+    "build:action": "pnpm --filter @carved/action build"
   },
   "devDependencies": {
     "@changesets/cli": "2.29.8",

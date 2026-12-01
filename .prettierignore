@@ -1,3 +1,5 @@
 pnpm-lock.yaml
 tools/fixtures/data/
 *.pdf
+packs/
+dist/

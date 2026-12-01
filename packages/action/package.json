@@ -2,14 +2,20 @@
   "name": "@carved/action",
   "version": "0.0.0",
   "private": true,
-  "description": "GitHub Action wrapper around core and render. Implemented in phase 2.",
+  "description": "GitHub Action wrapper around core, render and style-packs.",
   "type": "module",
   "scripts": {
+    "build": "tsx scripts/build.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@actions/core": "3.0.1",
     "@carved/core": "workspace:*",
     "@carved/render": "workspace:*",
     "@carved/style-packs": "workspace:*"
+  },
+  "devDependencies": {
+    "@carved/fixtures": "workspace:*",
+    "esbuild": "0.28.2"
   }
 }
