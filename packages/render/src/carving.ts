@@ -27,11 +27,14 @@ import {
   type StyleStatue,
 } from '@carved/style-packs';
 
-import { renderCarvedSvg, type EmbeddedImage, type ThemedFrames, type ThemeName } from './svg';
+import { renderCarvedSvg, type ThemedFrames, type ThemeName } from './svg';
 
 export type ThemeOption = ThemeName | 'auto';
 
-export interface CarvingRequest {
+/** Bump when the SVG markup changes, so caches keyed on a plan fingerprint are invalidated. */
+export const RENDER_VERSION = '1';
+
+export interface CarvingPlanRequest {
   readonly history: ContributionHistory;
   readonly year: number;
   readonly asOf: IsoDate;
@@ -39,8 +42,11 @@ export interface CarvingRequest {
   readonly theme: ThemeOption;
   readonly caption: boolean;
   readonly manifest: StyleManifest;
-  readonly loadFile: PackFileLoader;
   readonly rules: CarvingRules;
+}
+
+export interface CarvingRequest extends CarvingPlanRequest {
+  readonly loadFile: PackFileLoader;
 }
 
 export interface CarvingSummary {
@@ -52,6 +58,23 @@ export interface CarvingSummary {
   readonly statueId: string;
   /** Null while the shared rough-out is shown and the statue is still a surprise. */
   readonly statueName: string | null;
+}
+
+export interface PlannedFrames {
+  readonly theme: ThemeName;
+  readonly previousPath: string | null;
+  readonly currentPath: string;
+}
+
+/** Everything needed to render an SVG, computed without loading any frames. */
+export interface CarvingPlan {
+  readonly pack: string;
+  readonly width: number;
+  readonly height: number;
+  readonly frames: readonly PlannedFrames[];
+  readonly caption: string | null;
+  readonly title: string;
+  readonly overlaySeed: string | null;
 }
 
 export interface CarvingResult {
@@ -68,10 +91,12 @@ export function progressPercent(progress: number): number {
 }
 
 /**
- * Computes this month's and last month's carving stage and renders the SVG
- * that crossfades between them.
+ * Works out this month's and last month's carving stage and which frames,
+ * caption and overlay the SVG will use, without loading any frames.
  */
-export async function renderCarving(request: CarvingRequest): Promise<CarvingResult> {
+export async function planCarving(
+  request: CarvingPlanRequest,
+): Promise<{ plan: CarvingPlan; summary: CarvingSummary }> {
   const { history, year, manifest, rules } = request;
   const asOf = minDate(request.asOf, endOfYear(year));
   const mode = resolveMode(request.mode, year, request.asOf, rules);
@@ -87,49 +112,120 @@ export async function renderCarving(request: CarvingRequest): Promise<CarvingRes
   const stage = stageForProgress(current.progress, manifest.stages);
   const previousStage = stageForProgress(previous.progress, manifest.stages);
   const finish = current.finish ?? finishLevelFor(current.activityScore, rules);
-  // v1 packs have a single family; families will be chosen per user later.
-  const family = manifest.families[0];
-  if (!family) throw new ManifestError(`Style pack "${manifest.id}" has no families.`);
+  const family = firstFamily(manifest);
   const statue = await assignStatue(history.login, year, family.statues);
   const revealed = !isSharedStage(manifest, family, stage);
 
-  const themes = request.theme === 'auto' ? THEMES_FOR_AUTO : [request.theme];
-  const frames: ThemedFrames[] = [];
-  for (const theme of themes) {
-    const load = (frameStage: number) =>
-      loadFrame(request, family, statue, theme, frameStage, finish);
-    frames.push({
+  const frames = themesFor(request.theme).map((theme): PlannedFrames => {
+    const path = (frameStage: number) =>
+      resolveFramePath(manifest, {
+        familyId: family.id,
+        statueId: statue.id,
+        theme,
+        stage: frameStage,
+        finish,
+      });
+    return {
       theme,
-      previous: previousStage === stage ? null : await load(previousStage),
-      current: await load(stage),
-    });
-  }
+      previousPath: previousStage === stage ? null : path(previousStage),
+      currentPath: path(stage),
+    };
+  });
 
-  const caption = request.caption
-    ? captionText(year, mode, current.progress, revealed ? statue : null, finish)
-    : null;
   const month = parseIsoDate(asOf).month;
-  const svg = renderCarvedSvg({
+  const plan: CarvingPlan = {
+    pack: `${manifest.id}@${manifest.version}`,
     width: manifest.frameSize[0],
     height: manifest.frameSize[1],
     frames,
-    caption,
+    caption: request.caption
+      ? captionText(year, mode, current.progress, revealed ? statue : null, finish)
+      : null,
     title: `GitHub Carved: ${history.login}'s ${year} statue, ${progressPercent(current.progress)}% carved`,
     overlaySeed: `${history.login.toLowerCase()}:${year}-${month}`,
-  });
-
-  return {
-    svg,
-    summary: {
-      mode,
-      progress: current.progress,
-      stage,
-      previousStage,
-      finish: mode === 'wrapped' ? finish : null,
-      statueId: statue.id,
-      statueName: revealed ? statue.name : null,
-    },
   };
+  const summary: CarvingSummary = {
+    mode,
+    progress: current.progress,
+    stage,
+    previousStage,
+    finish: mode === 'wrapped' ? finish : null,
+    statueId: statue.id,
+    statueName: revealed ? statue.name : null,
+  };
+  return { plan, summary };
+}
+
+/** A neutral untouched block with a message, for unknown users and outages. */
+export function planPlaceholder(options: {
+  readonly manifest: StyleManifest;
+  readonly theme: ThemeOption;
+  readonly message: string;
+}): CarvingPlan {
+  const { manifest } = options;
+  const family = firstFamily(manifest);
+  const statue = family.statues[0];
+  if (!statue) throw new ManifestError(`Family "${family.id}" has no statues.`);
+  return {
+    pack: `${manifest.id}@${manifest.version}`,
+    width: manifest.frameSize[0],
+    height: manifest.frameSize[1],
+    frames: themesFor(options.theme).map((theme) => ({
+      theme,
+      previousPath: null,
+      currentPath: resolveFramePath(manifest, {
+        familyId: family.id,
+        statueId: statue.id,
+        theme,
+        stage: 0,
+        finish: 'rough',
+      }),
+    })),
+    caption: options.message,
+    title: `GitHub Carved: ${options.message}`,
+    overlaySeed: null,
+  };
+}
+
+/** A string that changes whenever the SVG rendered from `plan` would change. */
+export function planFingerprint(plan: CarvingPlan): string {
+  return JSON.stringify([RENDER_VERSION, plan]);
+}
+
+/** Loads the planned frames and builds the SVG. */
+export async function renderPlan(plan: CarvingPlan, loadFile: PackFileLoader): Promise<string> {
+  const load = async (path: string) => ({
+    mimeType: frameMimeType(path),
+    bytes: await loadFile(path),
+  });
+  const frames: ThemedFrames[] = [];
+  for (const planned of plan.frames) {
+    frames.push({
+      theme: planned.theme,
+      previous: planned.previousPath === null ? null : await load(planned.previousPath),
+      current: await load(planned.currentPath),
+    });
+  }
+  return renderCarvedSvg({
+    width: plan.width,
+    height: plan.height,
+    frames,
+    caption: plan.caption,
+    title: plan.title,
+    overlaySeed: plan.overlaySeed,
+  });
+}
+
+/** Plans and renders in one step: the SVG that crossfades last month's stage into this month's. */
+export async function renderCarving(request: CarvingRequest): Promise<CarvingResult> {
+  const { plan, summary } = await planCarving(request);
+  return { svg: await renderPlan(plan, request.loadFile), summary };
+}
+
+/** Last day of the month before `date`. In January that is Dec 31 of the previous year. */
+export function endOfPreviousMonth(date: IsoDate): IsoDate {
+  const { year, month } = parseIsoDate(date);
+  return addDays(formatIsoDate({ year, month, day: 1 }), -1);
 }
 
 function captionText(
@@ -146,26 +242,13 @@ function captionText(
   return parts.filter((part) => part !== undefined).join(' · ');
 }
 
-/** Last day of the month before `date`. In January that is Dec 31 of the previous year. */
-export function endOfPreviousMonth(date: IsoDate): IsoDate {
-  const { year, month } = parseIsoDate(date);
-  return addDays(formatIsoDate({ year, month, day: 1 }), -1);
+function themesFor(theme: ThemeOption): readonly ThemeName[] {
+  return theme === 'auto' ? THEMES_FOR_AUTO : [theme];
 }
 
-async function loadFrame(
-  request: CarvingRequest,
-  family: StyleFamily,
-  statue: StyleStatue,
-  theme: ThemeName,
-  stage: number,
-  finish: FinishLevel,
-): Promise<EmbeddedImage> {
-  const path = resolveFramePath(request.manifest, {
-    familyId: family.id,
-    statueId: statue.id,
-    theme,
-    stage,
-    finish,
-  });
-  return { mimeType: frameMimeType(path), bytes: await request.loadFile(path) };
+// v1 packs have a single family; families will be chosen per user later.
+function firstFamily(manifest: StyleManifest): StyleFamily {
+  const family = manifest.families[0];
+  if (!family) throw new ManifestError(`Style pack "${manifest.id}" has no families.`);
+  return family;
 }

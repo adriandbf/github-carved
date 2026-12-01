@@ -23,8 +23,8 @@ export interface CarvedSvgOptions {
   readonly caption: string | null;
   /** Accessible description of the image. */
   readonly title: string;
-  /** Seeds the chip and chisel overlay, e.g. username + month. */
-  readonly overlaySeed: string;
+  /** Seeds the chip and chisel overlay, e.g. username + month. Null for no overlay. */
+  readonly overlaySeed: string | null;
 }
 
 interface ThemeColors {
@@ -63,7 +63,10 @@ export function renderCarvedSvg(options: CarvedSvgOptions): string {
   if (frames.length === 0) throw new Error('At least one themed frame set is required.');
   const totalHeight = height + (caption === null ? 0 : CAPTION_HEIGHT);
   const switching = frames.length > 1;
-  const overlay = buildOverlay(options);
+  const overlay =
+    options.overlaySeed === null
+      ? { css: '', elements: '' }
+      : buildOverlay(width, height, options.overlaySeed);
 
   const layers = frames.map((themed) => {
     const colors = THEME_COLORS[themed.theme];
@@ -112,7 +115,11 @@ export function renderCarvedSvg(options: CarvedSvgOptions): string {
 }
 
 /** Chisel strikes flash in sequence while stone chips fall away, timed around the crossfade. */
-function buildOverlay({ width, height, overlaySeed }: CarvedSvgOptions): {
+function buildOverlay(
+  width: number,
+  height: number,
+  overlaySeed: string,
+): {
   css: string;
   elements: string;
 } {

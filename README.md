@@ -2,7 +2,7 @@
 
 Your GitHub contributions, carved into a marble bust. The block is carved a little more each month and fully revealed in December, with a year-in-review "Wrapped".
 
-> **Status:** early development (phase 2 of 6). The GitHub Action works end to end with a geometric placeholder art pack; the photoreal marble busts and the hosted URL come later. See [docs/SPEC.md](docs/SPEC.md) for the full design and build plan.
+> **Status:** early development (phase 3 of 6). The GitHub Action works end to end with a geometric placeholder art pack, and the hosted endpoint is built and load-tested but not deployed yet. The photoreal marble busts come later. See [docs/SPEC.md](docs/SPEC.md) for the full design and build plan.
 
 ## Use it in your profile README
 
@@ -79,10 +79,11 @@ Quiet months can be caught up later. In December the statue is always fully reve
 | `packages/action`       | GitHub Action wrapper, bundled into `dist/index.js` (committed)                                   |
 | `packs/geo-placeholder` | Generated placeholder art pack (PNG frames + manifest)                                            |
 | `tools/geo-placeholder` | Generator for the placeholder pack                                                                |
+| `apps/endpoint`         | Cloudflare Worker for the hosted `/carved/<username>.svg` URL                                     |
 | `tools/fixtures`        | Contribution fixtures in raw GraphQL response form, plus their generator                          |
 | `tools/parity`          | Runs `core` on Node and in workerd and checks the results are identical                           |
 
-`core`, `render` and `style-packs` must run on both Node and Cloudflare Workers, so they use no Node-only APIs; ESLint enforces this.
+`core`, `render` and `style-packs` must run on both Node and Cloudflare Workers, and `apps/endpoint` on Workers, so none of them use Node-only APIs; ESLint enforces this.
 
 ## Development
 
@@ -117,3 +118,39 @@ pnpm build:action
 ```
 
 Fixtures and the placeholder pack are generated from fixed seeds, so regenerating them produces the same output. After changing anything the Action uses, run `pnpm build:action` and commit `dist/`; CI fails if it is stale.
+
+## Deploying the hosted endpoint
+
+The Worker in `apps/endpoint` serves `GET /carved/<username>.svg?theme=light|dark|auto&year=YYYY&mode=monthly|wrapped|auto&caption=true|false` and `GET /health`. It needs a Cloudflare account and a GitHub App (no permissions required; public contribution data only).
+
+1. Create the KV namespace and R2 bucket, then put the namespace id in `apps/endpoint/wrangler.toml`:
+
+   ```bash
+   pnpm --filter @carved/endpoint exec wrangler kv namespace create HISTORY
+   ```
+
+   ```bash
+   pnpm --filter @carved/endpoint exec wrangler r2 bucket create github-carved-packs
+   ```
+
+2. Fill in `GITHUB_APP_ID` and `GITHUB_APP_INSTALLATION_ID` in `wrangler.toml`, and store the App's private key as a secret:
+
+   ```bash
+   pnpm --filter @carved/endpoint exec wrangler secret put GITHUB_APP_PRIVATE_KEY
+   ```
+
+3. Upload the art pack and deploy:
+
+   ```bash
+   pnpm --filter @carved/endpoint upload-pack geo-placeholder
+   ```
+
+   ```bash
+   pnpm --filter @carved/endpoint deploy
+   ```
+
+For local development, copy `apps/endpoint/.dev.vars.example` to `.dev.vars`, upload the pack with `--local`, and run `pnpm --filter @carved/endpoint dev`. The load test runs the bundled Worker in workerd without a Cloudflare account:
+
+```bash
+pnpm --filter @carved/endpoint load-test
+```

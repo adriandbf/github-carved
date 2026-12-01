@@ -236,8 +236,13 @@ function rateLimitError(resetEpochSeconds: string | null): CarvedError {
   return new CarvedError('RATE_LIMITED', `GitHub API rate limit reached.${when} Try again later.`);
 }
 
+/** Whether `login` is a syntactically valid GitHub username. */
+export function isValidLogin(login: string): boolean {
+  return LOGIN_PATTERN.test(login);
+}
+
 function validateLogin(login: string): void {
-  if (!LOGIN_PATTERN.test(login)) {
+  if (!isValidLogin(login)) {
     throw new CarvedError('INVALID_INPUT', `"${login}" is not a valid GitHub username.`);
   }
 }

@@ -235,10 +235,11 @@ jobs:
 Cloudflare Workers + R2 + KV. R2 has no egress fees, which matters because every response carries roughly 200–400 KB of embedded frames.
 
 - **Routes:** `GET /carved/:username.svg?theme=light|dark&year=YYYY&mode=monthly|wrapped`, plus `GET /health`.
-- **Data cache:** each user's `ContributionHistory` is stored in KV for 24 hours. Progress changes slowly, so a daily refresh is plenty.
-- **Response cache:** `Cache-Control: public, s-maxage=86400, stale-while-revalidate=604800`, plus ETags derived from (user, stage, theme, pack version).
+- **Data cache:** each user's `ContributionHistory` is stored in KV and refreshed after 24 hours (30 days for past years). Entries are kept for 60 days so a stale copy can stand in while GitHub is unavailable. Progress changes slowly, so a daily refresh is plenty.
+- **Response cache:** `Cache-Control: public, s-maxage=86400, stale-while-revalidate=604800`, plus ETags derived from (user, stage, theme, pack version). In practice the ETag hashes the whole render plan (frames, caption, overlay seed, pack version, renderer version), which covers those fields, and is computed before any frame is read, so a 304 costs no R2 reads. The Worker also stores responses in the Cache API under a normalized key (lower-cased login, every option spelled out).
 - **Auth:** a GitHub App installation token, refreshed by the worker. No personal access tokens in production.
-- **Limits:** per-IP rate limiting on cache misses. If GitHub rate-limits us, serve the last cached image, or a neutral "block awaiting the chisel" placeholder for unknown users.
+- **Limits:** per-IP rate limiting on cache misses (Workers Rate Limiting binding, 20 per minute). If GitHub rate-limits us, serve the last cached image, or a neutral "block awaiting the chisel" placeholder for unknown users. Fallback images are cached for only 5 minutes.
+- **Errors as images:** README `<img>` tags can't show error text, so failures are still SVGs: the untouched block with a message, sent with a matching status (400 bad request, 404 unknown user or organization, 429 our per-IP limit, 503 GitHub unavailable).
 - **Scope:** public contributions only. The README for the hosted option points people to the Action for private counts.
 
 ### Demo site (`apps/web`)
@@ -271,9 +272,9 @@ Six phases, in order. Each one ends with a working, tested state. The placeholde
 
 ### Phase 3 — Hosted endpoint
 
-- [ ] Worker serves the placeholder pack from R2 with the KV data cache and HTTP caching
-- [ ] GitHub App auth, rate-limit fallback, and a placeholder for unknown users
-- [ ] Load test: 1,000 cached requests served without any GitHub API calls
+- [x] Worker serves the placeholder pack from R2 with the KV data cache and HTTP caching (built and tested in workerd; not yet deployed)
+- [x] GitHub App auth, rate-limit fallback, and a placeholder for unknown users
+- [x] Load test: 1,000 cached requests served without any GitHub API calls (`pnpm --filter @carved/endpoint load-test`, run in CI)
 
 ### Phase 4 — Photoreal pack
 

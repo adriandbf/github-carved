@@ -89,3 +89,11 @@ describe('renderCarvedSvg', () => {
     expect(renderCarvedSvg(baseOptions)).toContain('@media (prefers-reduced-motion:reduce)');
   });
 });
+
+describe('renderCarvedSvg without an overlay', () => {
+  it('draws no chips or strikes', () => {
+    const svg = renderCarvedSvg({ ...baseOptions, overlaySeed: null });
+    expect(svg).not.toContain('class="chip');
+    expect(svg).not.toContain('class="strike');
+  });
+});

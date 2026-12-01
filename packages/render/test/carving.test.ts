@@ -6,7 +6,16 @@ import { fetchContributionHistory, RULES_V1, type ContributionHistory } from '@c
 import { FIXTURES, fixtureFetch, type FixtureName } from '@carved/fixtures';
 import { loadManifest, type PackFileLoader } from '@carved/style-packs';
 
-import { endOfPreviousMonth, progressPercent, renderCarving, type CarvingRequest } from '../src';
+import {
+  endOfPreviousMonth,
+  planCarving,
+  planFingerprint,
+  planPlaceholder,
+  progressPercent,
+  renderCarving,
+  renderPlan,
+  type CarvingRequest,
+} from '../src';
 
 const PACK_DIR = join(import.meta.dirname, '..', '..', '..', 'packs', 'geo-placeholder');
 const loadFile: PackFileLoader = async (path) =>
@@ -113,5 +122,53 @@ describe('progressPercent', () => {
     expect(progressPercent(335 / 365)).toBe(91);
     expect(progressPercent(0.999)).toBe(99);
     expect(progressPercent(1)).toBe(100);
+  });
+});
+
+describe('planCarving', () => {
+  it('produces the same plan fingerprint for the same inputs and a new one next month', async () => {
+    const input = {
+      history: await history('heavy'),
+      year: 2026,
+      mode: 'monthly',
+      theme: 'light',
+      caption: true,
+      manifest,
+      rules: RULES_V1,
+    } as const;
+    const november = await planCarving({ ...input, asOf: '2026-11-30' });
+    const again = await planCarving({ ...input, asOf: '2026-11-30' });
+    const december = await planCarving({ ...input, asOf: '2026-12-01' });
+    expect(planFingerprint(again.plan)).toBe(planFingerprint(november.plan));
+    expect(planFingerprint(december.plan)).not.toBe(planFingerprint(november.plan));
+  });
+
+  it('renders the same SVG as renderCarving', async () => {
+    const input = {
+      history: await history('sparse'),
+      year: 2026,
+      asOf: '2026-11-30',
+      mode: 'monthly',
+      theme: 'auto',
+      caption: true,
+      manifest,
+      rules: RULES_V1,
+    } as const;
+    const { plan } = await planCarving(input);
+    expect(await renderPlan(plan, loadFile)).toBe(
+      (await renderCarving({ ...input, loadFile })).svg,
+    );
+  });
+});
+
+describe('planPlaceholder', () => {
+  it('shows the untouched block with a message and no overlay', async () => {
+    const plan = planPlaceholder({ manifest, theme: 'dark', message: 'Block awaiting the chisel' });
+    expect(plan.frames).toEqual([
+      { theme: 'dark', previousPath: null, currentPath: 'families/blockform/shared/dark/0.png' },
+    ]);
+    const svg = await renderPlan(plan, loadFile);
+    expect(svg).toContain('>Block awaiting the chisel</text>');
+    expect(svg).not.toContain('class="chip');
   });
 });
