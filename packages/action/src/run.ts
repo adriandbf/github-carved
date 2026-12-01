@@ -1,13 +1,17 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 
 import { fetchContributionHistory, RULES_V1, type FetchLike, type IsoDate } from '@carved/core';
 import {
-  planCarving,
+  planStatue,
+  planWrapped,
   progressPercent,
-  renderPlan,
-  type CarvingPlan,
+  renderStatuePlan,
+  revealFramePaths,
   type CarvingSummary,
+  type StatuePlan,
+  type ThemeName,
+  type WrappedResult,
 } from '@carved/render';
 import {
   loadManifest,
@@ -17,7 +21,14 @@ import {
   type StyleManifest,
 } from '@carved/style-packs';
 
-import { InputError, type ActionConfig } from './inputs';
+import { InputError, type ActionConfig, type OutputTarget } from './inputs';
+import {
+  renderRevealVideo,
+  renderShareImage,
+  requireFfmpeg,
+  type CommandRunner,
+  type MediaFrame,
+} from './media';
 import { loadReleaseFrames, type ReleaseFrameSource } from './release-frames';
 
 export interface RunDependencies {
@@ -30,7 +41,26 @@ export interface RunDependencies {
   readonly log: (message: string) => void;
   /** Where frames of packs that aren't bundled in the checkout come from. */
   readonly releases: Omit<ReleaseFrameSource, 'token'>;
+  /** Runs ffmpeg for .png/.gif/.mp4 outputs. */
+  readonly runCommand: CommandRunner;
+  /** Scratch space for ffmpeg inputs. */
+  readonly tempDir: string;
 }
+
+type PlannedOutput =
+  | {
+      readonly output: OutputTarget;
+      readonly kind: 'svg';
+      readonly plan: StatuePlan;
+      readonly summary: CarvingSummary;
+    }
+  | {
+      readonly output: OutputTarget;
+      readonly kind: 'png' | 'gif' | 'mp4';
+      readonly wrapped: WrappedResult;
+      /** The final stage for a share image; every stage for a reveal. */
+      readonly framePaths: readonly string[];
+    };
 
 export interface WrittenOutput {
   readonly path: string;
@@ -38,7 +68,7 @@ export interface WrittenOutput {
   readonly summary: CarvingSummary;
 }
 
-/** Fetches contributions once and writes every requested SVG. */
+/** Fetches contributions once and writes every requested SVG, image and video. */
 export async function run(config: ActionConfig, deps: RunDependencies): Promise<WrittenOutput[]> {
   const checkoutLoader = await packLoader(deps.packsDir, config.stylePack);
   const manifest = await loadManifest(checkoutLoader);
@@ -51,9 +81,9 @@ export async function run(config: ActionConfig, deps: RunDependencies): Promise<
     fetch: deps.fetch,
   });
 
-  const planned = [];
+  const planned: PlannedOutput[] = [];
   for (const output of config.outputs) {
-    const { plan, summary } = await planCarving({
+    const request = {
       history,
       year: config.year,
       asOf: deps.today,
@@ -62,36 +92,98 @@ export async function run(config: ActionConfig, deps: RunDependencies): Promise<
       caption: config.caption,
       manifest,
       rules: RULES_V1,
+    };
+    if (output.kind === 'svg') {
+      planned.push({ output, kind: 'svg', ...(await planStatue(request)) });
+      continue;
+    }
+    // Raster outputs are always the year-end reveal, in a single theme.
+    const theme = output.theme as ThemeName;
+    const wrapped = await planWrapped({ ...request, mode: 'wrapped', theme });
+    const reveal = revealFramePaths(manifest, wrapped.summary.statueId, theme, wrapped.finish);
+    planned.push({
+      output,
+      kind: output.kind,
+      wrapped,
+      framePaths: output.kind === 'png' ? reveal.slice(-1) : reveal,
     });
-    planned.push({ output, plan, summary });
   }
+  if (planned.some((entry) => entry.kind !== 'svg'))
+    await requireFfmpeg(deps.runCommand, deps.tempDir);
 
   const loadFile = (await hasBundledFrames(manifest, checkoutLoader))
     ? checkoutLoader
     : await loadReleaseFrames(
         manifest,
-        planned.flatMap(({ plan }) => planFramePaths(plan)),
+        planned.flatMap(plannedFramePaths),
         { ...deps.releases, token: config.token },
         deps.log,
       );
 
   const written: WrittenOutput[] = [];
-  for (const { output, plan, summary } of planned) {
-    const svg = await renderPlan(plan, loadFile);
-    const target = join(deps.workingDir, output.path);
+  for (const entry of planned) {
+    const target = resolve(deps.workingDir, entry.output.path);
     await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, svg);
-    const bytes = new TextEncoder().encode(svg).length;
-    deps.log(
-      `Wrote ${output.path} (${Math.round(bytes / 1024)} KB): ${summary.mode}, stage ${summary.stage}, ` +
-        `${progressPercent(summary.progress)}% carved${summary.statueName ? `, ${summary.statueName}` : ''}.`,
-    );
-    written.push({ path: output.path, bytes, summary });
+    let summary: CarvingSummary;
+    let description: string;
+    if (entry.kind === 'svg') {
+      await writeFile(target, await renderStatuePlan(entry.plan, loadFile));
+      summary = entry.summary;
+      description =
+        `${summary.mode}, stage ${summary.stage}, ${progressPercent(summary.progress)}% carved` +
+        (summary.statueName ? `, ${summary.statueName}` : '');
+    } else {
+      const frames = await Promise.all(entry.framePaths.map((path) => mediaFrame(path, loadFile)));
+      await writeMedia(entry, frames, target, config, deps);
+      summary = entry.wrapped.summary;
+      description = `Wrapped ${entry.kind === 'png' ? 'share image' : 'reveal'}, ${entry.wrapped.statueName}, ${entry.wrapped.finish} finish`;
+    }
+    const { size: bytes } = await stat(target);
+    deps.log(`Wrote ${entry.output.path} (${Math.round(bytes / 1024)} KB): ${description}.`);
+    written.push({ path: entry.output.path, bytes, summary });
   }
   return written;
 }
 
-function planFramePaths(plan: CarvingPlan): string[] {
+async function writeMedia(
+  entry: Extract<PlannedOutput, { kind: 'png' | 'gif' | 'mp4' }>,
+  frames: readonly MediaFrame[],
+  target: string,
+  config: ActionConfig,
+  deps: RunDependencies,
+): Promise<void> {
+  if (entry.kind !== 'png') {
+    await renderRevealVideo({
+      frames,
+      kind: entry.kind,
+      outPath: target,
+      tempDir: deps.tempDir,
+      run: deps.runCommand,
+    });
+    return;
+  }
+  const finalFrame = frames.at(-1);
+  if (!finalFrame) throw new InputError('The style pack has no frames.');
+  await renderShareImage({
+    frame: finalFrame,
+    theme: entry.output.theme as ThemeName,
+    heading: `${config.userName}'s ${config.year}`,
+    caption: entry.wrapped.plan.caption,
+    cards: entry.wrapped.plan.cards,
+    outPath: target,
+    tempDir: deps.tempDir,
+    run: deps.runCommand,
+  });
+}
+
+async function mediaFrame(path: string, loadFile: PackFileLoader): Promise<MediaFrame> {
+  return { bytes: await loadFile(path), extension: path.slice(path.lastIndexOf('.') + 1) };
+}
+
+function plannedFramePaths(entry: PlannedOutput): readonly string[] {
+  if (entry.kind !== 'svg') return entry.framePaths;
+  const { plan } = entry;
+  if (plan.kind === 'wrapped') return plan.frames.flatMap((frames) => frames.stagePaths);
   return plan.frames.flatMap((frames) =>
     frames.previousPath === null ? [frames.currentPath] : [frames.previousPath, frames.currentPath],
   );

@@ -17,15 +17,26 @@ describe('parseOutputs', () => {
     expect(
       parseOutputs(' dist/a.svg \n\ndist/b.svg?theme=dark&mode=wrapped\ndist/c.svg?theme=auto'),
     ).toEqual([
-      { path: 'dist/a.svg', theme: 'light', mode: null },
-      { path: 'dist/b.svg', theme: 'dark', mode: 'wrapped' },
-      { path: 'dist/c.svg', theme: 'auto', mode: null },
+      { path: 'dist/a.svg', kind: 'svg', theme: 'light', mode: null },
+      { path: 'dist/b.svg', kind: 'svg', theme: 'dark', mode: 'wrapped' },
+      { path: 'dist/c.svg', kind: 'svg', theme: 'auto', mode: null },
+    ]);
+  });
+
+  it('accepts Wrapped share images and reveal videos', () => {
+    expect(parseOutputs('dist/share.png\ndist/reveal.gif?theme=dark\ndist/reveal.MP4')).toEqual([
+      { path: 'dist/share.png', kind: 'png', theme: 'light', mode: null },
+      { path: 'dist/reveal.gif', kind: 'gif', theme: 'dark', mode: null },
+      { path: 'dist/reveal.MP4', kind: 'mp4', theme: 'light', mode: null },
     ]);
   });
 
   it.each([
     ['', /lists no files/],
-    ['dist/a.png', /must be an \.svg file/],
+    ['dist/a.jpg', /must end in \.svg, \.png, \.gif or \.mp4/],
+    ['dist/noextension', /must end in/],
+    ['dist/a.gif?theme=auto', /Invalid theme for dist\/a.gif "auto"/],
+    ['dist/a.mp4?mode=monthly', /always a Wrapped mp4; remove \?mode=/],
     ['dist/a.svg?theme=sepia', /Invalid theme for dist\/a.svg "sepia"/],
     ['dist/a.svg?mode=weekly', /Invalid mode/],
     ['dist/a.svg?size=big', /Unknown option "size"/],

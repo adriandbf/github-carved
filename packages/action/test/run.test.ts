@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -9,6 +9,7 @@ import { parseManifest, releaseAssetName } from '@carved/style-packs';
 
 import { parseInputs } from '../src/inputs';
 import type { DownloadFetch } from '../src/release-frames';
+import type { CommandRunner } from '../src/media';
 import { run, type RunDependencies } from '../src/run';
 import { fakeFrame, fakeRelease, noNetwork, RELEASE_REPOSITORY } from './fake-release';
 
@@ -39,8 +40,33 @@ const deps = (
   today: '2026-11-30',
   log: (message) => logs.push(message),
   releases: { repository: RELEASE_REPOSITORY, cacheDir, fetch: download, timeoutMs: 1000 },
+  runCommand: fakeFfmpeg().run,
+  tempDir: workingDir,
   ...overrides,
 });
+
+/**
+ * Stands in for ffmpeg and fc-match: records each call with the files in its working
+ * directory (ffmpeg's inputs), and writes a stub file at ffmpeg's output path.
+ */
+function fakeFfmpeg(options: { installed?: boolean; fails?: boolean } = {}) {
+  const calls: { command: string; args: readonly string[]; files: Record<string, string> }[] = [];
+  const run: CommandRunner = async (command, args, { cwd }) => {
+    const files: Record<string, string> = {};
+    for (const name of await readdir(cwd).catch(() => [])) {
+      if (name.endsWith('.txt')) files[name] = await readFile(join(cwd, name), 'utf8');
+      else files[name] = '';
+    }
+    calls.push({ command, args, files });
+    if (command !== 'ffmpeg' || options.installed === false)
+      return { code: 127, stdout: '', stderr: 'not found' };
+    if (args[0] === '-version') return { code: 0, stdout: 'ffmpeg version 8', stderr: '' };
+    if (options.fails) return { code: 1, stdout: '', stderr: 'Invalid filter graph' };
+    await writeFile(args.at(-1)!, 'stub media');
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  return { run, calls };
+}
 
 const config = (
   outputs = 'dist/carved-light.svg\ndist/carved-dark.svg?theme=dark\ndist/carved.svg?theme=auto',
@@ -125,7 +151,8 @@ describe('run', () => {
       const downloaded = release.requests.map((url) => url.slice(url.lastIndexOf('/') + 1));
       expect(new Set(downloaded).size).toBe(downloaded.length);
       expect(downloaded.length).toBeGreaterThan(0);
-      expect(downloaded.length).toBeLessThanOrEqual(6);
+      // At most 2 frames per monthly SVG, plus 4 key stages × 2 themes for the Wrapped one.
+      expect(downloaded.length).toBeLessThanOrEqual(2 + 2 + 8);
       expect(downloaded).toContain(releaseAssetName(darkFrame));
       expect(release.requests[0]).toMatch(
         /^https:\/\/github\.com\/adriandbf\/github-carved\/releases\/download\/pack-photoreal-marble-v1\.0\.0\//,
@@ -173,5 +200,58 @@ describe('run', () => {
         Response.json({ data: { repositoryOwner: { __typename: 'Organization' }, user: null } }),
       );
     await expect(run(config(), deps({ fetch: orgFetch }))).rejects.toThrow(/is an organization/);
+  });
+
+  it('writes the Wrapped README SVG from December 15', async () => {
+    const [output] = await run(config('dist/carved.svg'), deps({ today: '2026-12-20' }));
+    expect(output?.summary.mode).toBe('wrapped');
+    const svg = await readFile(join(workingDir, 'dist/carved.svg'), 'utf8');
+    expect(svg).toContain('>CONTRIBUTIONS</text>');
+    expect(svg.match(/<image/g)).toHaveLength(4);
+  });
+
+  it('builds the share image from the final frame, the stats and the caption', async () => {
+    const ffmpeg = fakeFfmpeg();
+    const [output] = await run(
+      config('dist/share.png?theme=dark'),
+      deps({ runCommand: ffmpeg.run }),
+    );
+    expect(output?.summary.mode).toBe('wrapped');
+    expect(await readFile(join(workingDir, 'dist/share.png'), 'utf8')).toBe('stub media');
+    const call = ffmpeg.calls.find((entry) => entry.args.includes('-filter_complex'))!;
+    expect(call.args).toContain('color=c=0x15171b:s=1200x630:d=1');
+    expect(call.files['statue.png']).toBe('');
+    expect(Object.values(call.files)).toContain("adrian-heavy's 2026");
+    expect(Object.values(call.files)).toContain('CONTRIBUTIONS');
+    // Without fc-match, text falls back to the default font family.
+    expect(call.args.join(' ')).toContain('font=Sans');
+  });
+
+  it.each(['gif', 'mp4'] as const)('builds the %s reveal from every stage', async (kind) => {
+    const ffmpeg = fakeFfmpeg();
+    await run(config(`dist/reveal.${kind}`), deps({ runCommand: ffmpeg.run }));
+    const call = ffmpeg.calls.find((entry) => entry.args.includes('stage-%03d.png'))!;
+    expect(Object.keys(call.files).filter((name) => name.startsWith('stage-'))).toHaveLength(36);
+    expect(call.files['stage-035.png']).toBe('');
+    expect(call.args.at(-1)).toBe(join(workingDir, `dist/reveal.${kind}`));
+    expect(call.args).toContain(kind === 'mp4' ? 'libx264' : '-loop');
+  });
+
+  it('explains how to install ffmpeg when it is missing', async () => {
+    await expect(
+      run(config('dist/share.png'), deps({ runCommand: fakeFfmpeg({ installed: false }).run })),
+    ).rejects.toThrow(/sudo apt-get install -y ffmpeg/);
+  });
+
+  it('reports ffmpeg failures with its error output', async () => {
+    await expect(
+      run(config('dist/reveal.gif'), deps({ runCommand: fakeFfmpeg({ fails: true }).run })),
+    ).rejects.toThrow(/could not make the reveal gif: Invalid filter graph/);
+  });
+
+  it('does not need ffmpeg for SVG-only runs', async () => {
+    const ffmpeg = fakeFfmpeg({ installed: false });
+    await run(config('dist/carved.svg'), deps({ runCommand: ffmpeg.run }));
+    expect(ffmpeg.calls).toHaveLength(0);
   });
 });
