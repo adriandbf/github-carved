@@ -2,7 +2,8 @@ import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
 import tseslint from 'typescript-eslint';
 
-// core, render and style-packs must run unchanged on Node and Cloudflare Workers, so
+// core, render, style-packs and the endpoint must run on Cloudflare Workers (and the
+// shared packages on Node too), so
 // Node-only modules and globals are banned there. All I/O is injected.
 const NODE_ONLY_MODULES = ['fs', 'path', 'os', 'child_process', 'buffer', 'process', 'crypto'];
 
@@ -49,6 +50,7 @@ export default tseslint.config(
       'packages/core/src/**/*.ts',
       'packages/render/src/**/*.ts',
       'packages/style-packs/src/**/*.ts',
+      'apps/endpoint/src/**/*.ts',
     ],
     rules: runtimeNeutralRules,
   },

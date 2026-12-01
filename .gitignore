@@ -9,3 +9,4 @@ coverage/
 
 # Source copy of docs/SPEC.md
 /GitHub Carved — Project Spec.pdf
+.dev.vars

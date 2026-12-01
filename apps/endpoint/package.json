@@ -1,0 +1,26 @@
+{
+  "name": "@carved/endpoint",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cloudflare Worker serving hosted statue SVGs.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "upload-pack": "tsx scripts/upload-pack.ts",
+    "load-test": "tsx scripts/load-test.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p test/tsconfig.json && tsc -p scripts/tsconfig.json"
+  },
+  "dependencies": {
+    "@carved/core": "workspace:*",
+    "@carved/render": "workspace:*",
+    "@carved/style-packs": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@carved/fixtures": "workspace:*",
+    "esbuild": "0.28.2",
+    "miniflare": "4.20260730.0",
+    "wrangler": "4.169.1"
+  }
+}
