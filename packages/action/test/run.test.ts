@@ -75,9 +75,24 @@ describe('run', () => {
   });
 
   it('names the available packs when the style pack is unknown', async () => {
-    await expect(run({ ...config(), stylePack: 'photoreal-marble' }, deps())).rejects.toThrow(
-      /Unknown style_pack "photoreal-marble". Available: geo-placeholder/,
+    await expect(run({ ...config(), stylePack: 'bronze' }, deps())).rejects.toThrow(
+      /Unknown style_pack "bronze". Available: geo-placeholder/,
     );
+  });
+
+  it('explains when a pack has only its manifest in the checkout', async () => {
+    const packs = await mkdtemp(join(tmpdir(), 'carved-packs-'));
+    try {
+      await cp(
+        join(PACKS_DIR, 'geo-placeholder', 'manifest.json'),
+        join(packs, 'geo-placeholder', 'manifest.json'),
+      );
+      await expect(run(config('a.svg'), deps({ packsDir: packs }))).rejects.toThrow(
+        /"geo-placeholder" isn't bundled with this version of the Action yet/,
+      );
+    } finally {
+      await rm(packs, { recursive: true, force: true });
+    }
   });
 
   it('reports a missing frame clearly', async () => {

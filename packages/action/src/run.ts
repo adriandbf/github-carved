@@ -3,7 +3,13 @@ import { dirname, join } from 'node:path';
 
 import { fetchContributionHistory, RULES_V1, type FetchLike, type IsoDate } from '@carved/core';
 import { progressPercent, renderCarving, type CarvingSummary } from '@carved/render';
-import { loadManifest, ManifestError, type PackFileLoader } from '@carved/style-packs';
+import {
+  loadManifest,
+  ManifestError,
+  resolveFramePath,
+  type PackFileLoader,
+  type StyleManifest,
+} from '@carved/style-packs';
 
 import { InputError, type ActionConfig } from './inputs';
 
@@ -27,6 +33,7 @@ export interface WrittenOutput {
 export async function run(config: ActionConfig, deps: RunDependencies): Promise<WrittenOutput[]> {
   const loadFile = await packLoader(deps.packsDir, config.stylePack);
   const manifest = await loadManifest(loadFile);
+  await requireBundledFrames(manifest, loadFile);
   deps.log(`Using style pack ${manifest.id}@${manifest.version}.`);
 
   const history = await fetchContributionHistory({
@@ -60,6 +67,34 @@ export async function run(config: ActionConfig, deps: RunDependencies): Promise<
     written.push({ path: output.path, bytes, summary });
   }
   return written;
+}
+
+/**
+ * Large packs are hosted as release assets and only their manifest is in the repo, so
+ * a pack without its first frame isn't usable by this version of the Action.
+ */
+async function requireBundledFrames(
+  manifest: StyleManifest,
+  loadFile: PackFileLoader,
+): Promise<void> {
+  const family = manifest.families[0];
+  const statue = family?.statues[0];
+  if (!family || !statue) return;
+  const firstFrame = resolveFramePath(manifest, {
+    familyId: family.id,
+    statueId: statue.id,
+    theme: manifest.themes[0] ?? '',
+    stage: 0,
+    finish: 'rough',
+  });
+  try {
+    await loadFile(firstFrame);
+  } catch (error) {
+    if (!(error instanceof ManifestError)) throw error;
+    throw new InputError(
+      `Style pack "${manifest.id}" isn't bundled with this version of the Action yet. Use style_pack: geo-placeholder.`,
+    );
+  }
 }
 
 async function packLoader(packsDir: string, stylePack: string): Promise<PackFileLoader> {
