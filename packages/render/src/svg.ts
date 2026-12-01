@@ -1,12 +1,16 @@
-import { encodeBase64, escapeXml } from './encoding';
+import { escapeXml } from './encoding';
 import { seededRandom } from './random';
+import {
+  dataUri,
+  FONT_STACK,
+  num,
+  THEME_COLORS,
+  THEME_SWITCH_CSS,
+  type EmbeddedImage,
+  type ThemeName,
+} from './style';
 
-export type ThemeName = 'light' | 'dark';
-
-export interface EmbeddedImage {
-  readonly mimeType: string;
-  readonly bytes: Uint8Array;
-}
+export type { EmbeddedImage, ThemeName } from './style';
 
 export interface ThemedFrames {
   readonly theme: ThemeName;
@@ -27,32 +31,14 @@ export interface CarvedSvgOptions {
   readonly overlaySeed: string | null;
 }
 
-interface ThemeColors {
-  readonly background: string;
-  readonly text: string;
-  readonly chip: string;
-}
-
-const THEME_COLORS: Readonly<Record<ThemeName, ThemeColors>> = {
-  light: { background: '#efece6', text: '#5a544c', chip: '#b9b1a4' },
-  dark: { background: '#15171b', text: '#cfc8bc', chip: '#8f887d' },
-};
-
 const CAPTION_HEIGHT = 36;
 const CAPTION_FONT_SIZE = 14;
-const FONT_STACK = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 const REVEAL_DELAY_S = 0.6;
 const REVEAL_DURATION_S = 1.4;
 const CHIP_COUNT = 18;
 const STRIKE_COUNT = 5;
 /** Chips spawn in the middle of the frame, where the statue is. */
 const SPAWN_AREA = { left: 0.3, right: 0.7, top: 0.2, bottom: 0.75 };
-
-/** Fixed-precision number formatting, so output is byte-identical everywhere. */
-const num = (value: number) => {
-  const text = value.toFixed(1);
-  return text.endsWith('.0') ? text.slice(0, -2) : text;
-};
 
 /**
  * Builds a self-contained SVG: no scripts, no external resources, CSS-only
@@ -71,7 +57,7 @@ export function renderCarvedSvg(options: CarvedSvgOptions): string {
   const layers = frames.map((themed) => {
     const colors = THEME_COLORS[themed.theme];
     const image = (frame: EmbeddedImage, className: string) =>
-      `<image class="${className}" width="${width}" height="${height}" href="data:${frame.mimeType};base64,${encodeBase64(frame.bytes)}"/>`;
+      `<image class="${className}" width="${width}" height="${height}" href="${dataUri(frame)}"/>`;
     const parts = [
       `<rect width="${width}" height="${totalHeight}" fill="${colors.background}"/>`,
       themed.previous ? image(themed.previous, 'previous') : '',
@@ -83,9 +69,7 @@ export function renderCarvedSvg(options: CarvedSvgOptions): string {
     return `<g class="theme theme-${themed.theme}">${parts.join('')}</g>`;
   });
 
-  const themeCss = switching
-    ? '.theme-dark{display:none}@media (prefers-color-scheme:dark){.theme-light{display:none}.theme-dark{display:inline}}'
-    : '';
+  const themeCss = switching ? THEME_SWITCH_CSS : '';
   const chipColor = THEME_COLORS[frames[0]!.theme].chip;
   const chipCss = switching
     ? `.chip,.strike{fill:${chipColor};stroke:${chipColor}}@media (prefers-color-scheme:dark){.chip,.strike{fill:${THEME_COLORS.dark.chip};stroke:${THEME_COLORS.dark.chip}}}`
