@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { CarvedError, fetchContributionHistory, GITHUB_GRAPHQL_URL, type FetchLike } from '../src';
+import {
+  CarvedError,
+  fetchContributionHistory,
+  GITHUB_GRAPHQL_URL,
+  isValidLogin,
+  type FetchLike,
+} from '../src';
 import { FIXTURES, fixtureFetch } from '@carved/fixtures';
 
 const fetchFrom = (responder: () => Response): FetchLike =>
@@ -184,6 +190,19 @@ describe('fetchContributionHistory', () => {
       const fetch = vi.fn<FetchLike>();
       await expectCarvedError(load(fetch, login), 'INVALID_INPUT', /not a valid GitHub username/);
       expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('isValidLogin', () => {
+  it.each(['adrian', 'Adrian-DB', 'a', 'a1-b2', 'x'.repeat(39)])('accepts %j', (login) => {
+    expect(isValidLogin(login)).toBe(true);
+  });
+
+  it.each(['', '-adrian', 'adrian-', 'a--b', 'x'.repeat(40), 'a_b', 'a.b'])(
+    'rejects %j',
+    (login) => {
+      expect(isValidLogin(login)).toBe(false);
     },
   );
 });
