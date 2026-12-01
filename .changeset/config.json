@@ -7,5 +7,9 @@
   "access": "restricted",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["@carved/fixtures", "@carved/parity"]
+  "ignore": ["@carved/fixtures", "@carved/parity", "@carved/geo-placeholder"],
+  "privatePackages": {
+    "version": true,
+    "tag": false
+  }
 }

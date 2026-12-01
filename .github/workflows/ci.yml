@@ -25,6 +25,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm --filter @carved/web build
 
   parity:
     name: Core parity (Node vs workerd)

@@ -308,9 +308,9 @@ Six phases, in order. Each one ends with a working, tested state. The placeholde
 
 ### Phase 6 — Demo site and launch
 
-- [ ] Next.js site: preview, copy snippets, Wrapped page, statue credits
-- [ ] Marketplace listing, `v1` tag, Changesets release flow
-- [ ] Project README with an animated GIF at the top, a hosted vs Action comparison, and an FAQ (including the 60-day schedule note)
+- [x] Next.js site: preview, copy snippets, Wrapped page, statue credits (static export in `apps/web`; the Wrapped page itself is served by the endpoint on the same domain)
+- [ ] Marketplace listing, `v1` tag, Changesets release flow — release flow done (`.github/workflows/release.yml`, `scripts/release-action.sh`); the listing and the first `v1` release are pending the repository going public
+- [x] Project README with an animated GIF at the top, a hosted vs Action comparison, and an FAQ (including the 60-day schedule note)
 
 ## Gotchas, conventions and future work
 
