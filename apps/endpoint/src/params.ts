@@ -72,3 +72,41 @@ export function responseCacheKey(params: CarvedParams, pack: string): string {
   });
   return `https://cache.github-carved.internal/carved/${params.login.toLowerCase()}.svg?${query.toString()}`;
 }
+
+const WRAPPED_ROUTE = /^\/wrapped\/([^/]+)\/(\d{4})$/;
+/** `/packs/<pack id>@<version>/<file path>`; paths are plain relative pack paths. */
+const PACK_FILE_ROUTE =
+  /^\/packs\/([a-z0-9]+(?:-[a-z0-9]+)*)@(\d+\.\d+\.\d+)\/((?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+)$/;
+
+/** The username and year in a `/wrapped/:username/:year` path, or null. */
+export function matchWrappedRoute(pathname: string): { username: string; year: string } | null {
+  const match = WRAPPED_ROUTE.exec(pathname);
+  if (!match?.[1] || !match[2]) return null;
+  return { username: decodeURIComponent(match[1]), year: match[2] };
+}
+
+export function parseWrappedParams(
+  username: string,
+  yearText: string,
+  currentYear: number,
+): { login: string; year: number } {
+  if (!isValidLogin(username)) throw new InvalidRequestError('Not a valid GitHub username');
+  const year = Number(yearText);
+  if (year < FIRST_YEAR || year > currentYear) {
+    throw new InvalidRequestError(`Year must be ${FIRST_YEAR}–${currentYear}`);
+  }
+  return { login: username, year };
+}
+
+/** The pack, version and file in a `/packs/<id>@<version>/<path>` path, or null. */
+export function matchPackFileRoute(
+  pathname: string,
+): { packId: string; version: string; path: string } | null {
+  const match = PACK_FILE_ROUTE.exec(pathname);
+  if (!match?.[1] || !match[2] || !match[3] || match[3].split('/').includes('..')) return null;
+  return { packId: match[1], version: match[2], path: match[3] };
+}
+
+export function wrappedCacheKey(login: string, year: number, pack: string): string {
+  return `https://cache.github-carved.internal/wrapped/${login.toLowerCase()}/${year}?pack=${encodeURIComponent(pack)}`;
+}

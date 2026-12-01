@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { matchCarvedRoute, parseCarvedParams, responseCacheKey } from '../src/params';
+import {
+  matchCarvedRoute,
+  matchPackFileRoute,
+  matchWrappedRoute,
+  parseCarvedParams,
+  parseWrappedParams,
+  responseCacheKey,
+} from '../src/params';
 
 const query = (text: string) => new URLSearchParams(text);
 
@@ -63,5 +70,41 @@ describe('responseCacheKey', () => {
     expect(upper).toBe(
       'https://cache.github-carved.internal/carved/adrian.svg?theme=light&year=2026&mode=auto&caption=true&pack=geo%401.0.0',
     );
+  });
+});
+
+describe('matchWrappedRoute and parseWrappedParams', () => {
+  it('matches /wrapped/:username/:year', () => {
+    expect(matchWrappedRoute('/wrapped/adrian/2025')).toEqual({ username: 'adrian', year: '2025' });
+    expect(matchWrappedRoute('/wrapped/adrian')).toBeNull();
+    expect(matchWrappedRoute('/wrapped/adrian/25')).toBeNull();
+  });
+
+  it('validates the username and year', () => {
+    expect(parseWrappedParams('adrian', '2025', 2026)).toEqual({ login: 'adrian', year: 2025 });
+    expect(() => parseWrappedParams('bad_name', '2025', 2026)).toThrow(/valid GitHub username/);
+    expect(() => parseWrappedParams('adrian', '2027', 2026)).toThrow(/Year must be 2008–2026/);
+  });
+});
+
+describe('matchPackFileRoute', () => {
+  it('matches versioned pack files', () => {
+    expect(
+      matchPackFileRoute('/packs/geo-placeholder@1.0.0/statues/sphere-01/light/35-rough.png'),
+    ).toEqual({
+      packId: 'geo-placeholder',
+      version: '1.0.0',
+      path: 'statues/sphere-01/light/35-rough.png',
+    });
+  });
+
+  it.each([
+    '/packs/geo-placeholder/statues/a.png',
+    '/packs/geo-placeholder@1.0.0/../secrets.txt',
+    '/packs/geo-placeholder@1.0.0/statues/../../x.png',
+    '/packs/Geo@1.0.0/a.png',
+    '/packs/geo@1.0.0/a b.png',
+  ])('rejects %s', (path) => {
+    expect(matchPackFileRoute(path)).toBeNull();
   });
 });

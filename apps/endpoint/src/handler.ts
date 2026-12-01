@@ -1,28 +1,41 @@
 import { CarvedError, fetchContributionHistory, RULES_V1, type FetchLike } from '@carved/core';
 import {
-  planCarving,
   planFingerprint,
   planPlaceholder,
+  planStatue,
+  planWrapped,
+  primaryFamily,
   renderPlan,
+  renderStatuePlan,
+  renderWrappedPage,
+  revealFramePaths,
   type ThemeOption,
 } from '@carved/render';
+import { findStatue, frameMimeType, ManifestError, MANIFEST_FILE } from '@carved/style-packs';
 
 import type { KvStore, RateLimiter, ResponseCache } from './bindings';
-import { getHistory, TooManyRequestsError } from './history-cache';
+import { getHistory, TooManyRequestsError, type HistoryResult } from './history-cache';
 import type { PackSource } from './packs';
 import {
   InvalidRequestError,
   matchCarvedRoute,
+  matchPackFileRoute,
+  matchWrappedRoute,
   parseCarvedParams,
+  parseWrappedParams,
   responseCacheKey,
+  wrappedCacheKey,
   type CarvedParams,
 } from './params';
 import {
+  binaryResponse,
   CACHE_DEGRADED,
   CACHE_ERROR,
   CACHE_FRESH,
+  CACHE_IMMUTABLE,
   conditional,
   etagFor,
+  htmlResponse,
   jsonResponse,
   svgResponse,
   textResponse,
@@ -52,7 +65,9 @@ const HTTP = {
   serviceUnavailable: 503,
 } as const;
 
-/** Routes a request: `/health`, or `/carved/:username.svg`. */
+const NOT_FOUND_HELP = 'Not found. Use /carved/<username>.svg or /wrapped/<username>/<year>';
+
+/** Routes `/health`, `/carved/:username.svg`, `/wrapped/:username/:year` and `/packs/…`. */
 export async function handleRequest(
   request: Request,
   deps: HandlerDependencies,
@@ -60,12 +75,19 @@ export async function handleRequest(
   const url = new URL(request.url);
   if (url.pathname === '/health') return jsonResponse({ status: 'ok' });
   const username = matchCarvedRoute(url.pathname);
-  if (username === null)
-    return textResponse('Not found. Use /carved/<username>.svg', HTTP.notFound);
+  const wrapped = matchWrappedRoute(url.pathname);
+  const packFile = matchPackFileRoute(url.pathname);
+  if (username === null && wrapped === null && packFile === null) {
+    return textResponse(NOT_FOUND_HELP, HTTP.notFound);
+  }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return textResponse('Method not allowed', HTTP.methodNotAllowed, { allow: 'GET, HEAD' });
   }
-  return withoutBodyForHead(request, await serveStatue(request, url, username, deps));
+  let response: Response;
+  if (username !== null) response = await serveStatue(request, url, username, deps);
+  else if (wrapped !== null) response = await serveWrappedPage(url, wrapped, request, deps);
+  else response = await servePackFile(packFile!, deps);
+  return withoutBodyForHead(request, response);
 }
 
 async function serveStatue(
@@ -91,26 +113,14 @@ async function serveStatue(
   const cached = await deps.cache?.match(cacheKey);
   if (cached) return conditional(request, cached);
 
-  let result;
+  let result: HistoryResult;
   try {
-    result = await getHistory(deps.kv, {
-      login: params.login,
-      year: params.year,
-      now,
-      allowFetch: () => allowFetch(request, deps.limiter),
-      fetchFromGitHub: async () =>
-        fetchContributionHistory({
-          login: params.login,
-          year: params.year,
-          token: await deps.getToken(),
-          fetch: deps.fetch,
-        }),
-    });
+    result = await loadHistory(request, params.login, params.year, deps);
   } catch (error) {
     return errorResponse(error, params.theme, deps);
   }
 
-  const { plan } = await planCarving({
+  const { plan } = await planStatue({
     history: result.history,
     year: params.year,
     asOf: now.toISOString().slice(0, 10),
@@ -128,9 +138,141 @@ async function serveStatue(
   );
   if (notModified.status !== 200) return notModified;
 
-  const response = svgResponse(await renderPlan(plan, deps.pack.loadFile), { cacheControl, etag });
+  const response = svgResponse(await renderStatuePlan(plan, deps.pack.loadFile), {
+    cacheControl,
+    etag,
+  });
   if (deps.cache && !result.stale) deps.waitUntil(deps.cache.put(cacheKey, response.clone()));
   return response;
+}
+
+function loadHistory(
+  request: Request,
+  login: string,
+  year: number,
+  deps: HandlerDependencies,
+): Promise<HistoryResult> {
+  return getHistory(deps.kv, {
+    login,
+    year,
+    now: deps.now(),
+    allowFetch: () => allowFetch(request, deps.limiter),
+    fetchFromGitHub: async () =>
+      fetchContributionHistory({ login, year, token: await deps.getToken(), fetch: deps.fetch }),
+  });
+}
+
+/** The full stage-by-stage Wrapped page; its frames load from the versioned pack route. */
+async function serveWrappedPage(
+  url: URL,
+  route: { username: string; year: string },
+  request: Request,
+  deps: HandlerDependencies,
+): Promise<Response> {
+  const now = deps.now();
+  let params: { login: string; year: number };
+  try {
+    params = parseWrappedParams(route.username, route.year, now.getUTCFullYear());
+  } catch (error) {
+    if (!(error instanceof InvalidRequestError)) throw error;
+    return errorPage(error.message, HTTP.badRequest);
+  }
+  const manifest = await deps.pack.manifest();
+  const pack = `${manifest.id}@${manifest.version}`;
+  const cacheKey = wrappedCacheKey(params.login, params.year, pack);
+  const cached = await deps.cache?.match(cacheKey);
+  if (cached) return cached;
+
+  let result: HistoryResult;
+  try {
+    result = await loadHistory(request, params.login, params.year, deps);
+  } catch (error) {
+    return wrappedErrorPage(error, deps);
+  }
+  const wrapped = await planWrapped({
+    history: result.history,
+    year: params.year,
+    asOf: now.toISOString().slice(0, 10),
+    mode: 'wrapped',
+    theme: 'light',
+    caption: true,
+    manifest,
+    rules: RULES_V1,
+  });
+  const statueId = wrapped.summary.statueId;
+  const statue = findStatue(primaryFamily(manifest), statueId);
+  const frameUrl = (path: string) => `${url.origin}/packs/${pack}/${path}`;
+  const light = revealFramePaths(manifest, statueId, 'light', wrapped.finish).map(frameUrl);
+  const dark = revealFramePaths(manifest, statueId, 'dark', wrapped.finish).map(frameUrl);
+  const login = result.history.login;
+  const html = renderWrappedPage({
+    login,
+    year: params.year,
+    statueName: wrapped.statueName,
+    caption: wrapped.plan.caption,
+    cards: wrapped.plan.cards,
+    stages: light.map((lightUrl, index) => ({ light: lightUrl, dark: dark[index] ?? lightUrl })),
+    pageUrl: `${url.origin}/wrapped/${login}/${params.year}`,
+    shareImageUrl: light.at(-1) ?? '',
+    readmeImageUrl: `${url.origin}/carved/${login}.svg?year=${params.year}&mode=wrapped`,
+    credit: statue.credit,
+  });
+  const response = htmlResponse(html, 200, result.stale ? CACHE_DEGRADED : CACHE_FRESH);
+  if (deps.cache && !result.stale) deps.waitUntil(deps.cache.put(cacheKey, response.clone()));
+  return response;
+}
+
+/** Serves files of the deployed pack only, at its exact version. */
+async function servePackFile(
+  route: { packId: string; version: string; path: string },
+  deps: HandlerDependencies,
+): Promise<Response> {
+  const manifest = await deps.pack.manifest();
+  if (route.packId !== manifest.id || route.version !== manifest.version) {
+    return textResponse('Unknown style pack version', HTTP.notFound);
+  }
+  try {
+    const bytes = await deps.pack.loadFile(route.path);
+    const type = route.path === MANIFEST_FILE ? 'application/json' : frameMimeType(route.path);
+    return binaryResponse(bytes, type, CACHE_IMMUTABLE);
+  } catch (error) {
+    if (!(error instanceof ManifestError)) throw error;
+    return textResponse('Not found', HTTP.notFound);
+  }
+}
+
+function wrappedErrorPage(error: unknown, deps: HandlerDependencies): Response {
+  if (error instanceof TooManyRequestsError) {
+    return errorPage(
+      'Too many new statues requested from your network. Try again in a minute.',
+      HTTP.tooManyRequests,
+    );
+  }
+  if (!(error instanceof CarvedError)) throw error;
+  switch (error.code) {
+    case 'USER_NOT_FOUND':
+      return errorPage('That GitHub user was not found.', HTTP.notFound);
+    case 'ORGANIZATION':
+      return errorPage('Organizations are not supported, only personal accounts.', HTTP.notFound);
+    case 'INVALID_INPUT':
+      return errorPage('Not a valid GitHub username.', HTTP.badRequest);
+    default:
+      deps.logError('GitHub request failed', error);
+      return errorPage(
+        'The block is awaiting the chisel: GitHub is unavailable right now. Try again soon.',
+        HTTP.serviceUnavailable,
+      );
+  }
+}
+
+function errorPage(message: string, status: number): Response {
+  const escaped = message.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GitHub Carved</title></head><body style="font-family:sans-serif;max-width:640px;margin:48px auto;padding:0 16px"><h1>GitHub Carved</h1><p>${escaped}</p></body></html>`;
+  return htmlResponse(
+    html,
+    status,
+    status >= 500 || status === HTTP.tooManyRequests ? CACHE_DEGRADED : CACHE_ERROR,
+  );
 }
 
 async function allowFetch(request: Request, limiter: RateLimiter | null): Promise<void> {
