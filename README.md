@@ -2,7 +2,62 @@
 
 Your GitHub contributions, carved into a marble bust. The block is carved a little more each month and fully revealed in December, with a year-in-review "Wrapped".
 
-> **Status:** early development (phase 1 of 6). The core calculations are done; image rendering, the GitHub Action and the hosted URL are next. See [docs/SPEC.md](docs/SPEC.md) for the full design and build plan.
+> **Status:** early development (phase 2 of 6). The GitHub Action works end to end with a geometric placeholder art pack; the photoreal marble busts and the hosted URL come later. See [docs/SPEC.md](docs/SPEC.md) for the full design and build plan.
+
+## Use it in your profile README
+
+Add `.github/workflows/carved.yml` to your profile repository (`<you>/<you>`):
+
+```yaml
+name: GitHub Carved
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  carve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: adriandbf/github-carved@main
+        with:
+          github_user_name: ${{ github.repository_owner }}
+          outputs: |
+            dist/carved-light.svg
+            dist/carved-dark.svg?theme=dark
+      - uses: crazy-max/ghaction-github-pages@v4
+        with:
+          target_branch: output
+          build_dir: dist
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+```
+
+Then embed it:
+
+```html
+<picture>
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="https://raw.githubusercontent.com/<you>/<you>/output/carved-dark.svg"
+  />
+  <img
+    alt="GitHub Carved statue"
+    src="https://raw.githubusercontent.com/<you>/<you>/output/carved-light.svg"
+  />
+</picture>
+```
+
+| Input              | Default                                                    | Purpose                                                                              |
+| ------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `github_user_name` | required                                                   | Whose contributions to read                                                          |
+| `github_token`     | `${{ github.token }}`                                      | A personal access token here enables private contribution counts                     |
+| `outputs`          | `dist/carved-light.svg`, `dist/carved-dark.svg?theme=dark` | One path per line; add `?theme=light\|dark\|auto` and `?mode=monthly\|wrapped\|auto` |
+| `mode`             | `auto`                                                     | `auto` switches to the year-end reveal from December 15                              |
+| `year`             | current year                                               | Render a past year                                                                   |
+| `style_pack`       | `geo-placeholder`                                          | Which art pack to use                                                                |
+| `caption`          | `true`                                                     | Show the year, progress and statue name under the image                              |
 
 ## How carving works
 
@@ -16,16 +71,18 @@ Quiet months can be caught up later. In December the statue is always fully reve
 
 ## Repository layout
 
-| Path                   | What it is                                                                                        |
-| ---------------------- | ------------------------------------------------------------------------------------------------- |
-| `packages/core`        | Fetches contributions from GitHub GraphQL; computes progress, statue assignment and Wrapped stats |
-| `packages/style-packs` | Style pack manifest schema (Zod)                                                                  |
-| `packages/render`      | SVG assembly (phase 2)                                                                            |
-| `packages/action`      | GitHub Action wrapper (phase 2)                                                                   |
-| `tools/fixtures`       | Contribution fixtures in raw GraphQL response form, plus their generator                          |
-| `tools/parity`         | Runs `core` on Node and in workerd and checks the results are identical                           |
+| Path                    | What it is                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------- |
+| `packages/core`         | Fetches contributions from GitHub GraphQL; computes progress, statue assignment and Wrapped stats |
+| `packages/style-packs`  | Style pack manifest schema (Zod) and frame path resolution                                        |
+| `packages/render`       | Builds the self-contained animated SVG                                                            |
+| `packages/action`       | GitHub Action wrapper, bundled into `dist/index.js` (committed)                                   |
+| `packs/geo-placeholder` | Generated placeholder art pack (PNG frames + manifest)                                            |
+| `tools/geo-placeholder` | Generator for the placeholder pack                                                                |
+| `tools/fixtures`        | Contribution fixtures in raw GraphQL response form, plus their generator                          |
+| `tools/parity`          | Runs `core` on Node and in workerd and checks the results are identical                           |
 
-`core` and `render` must run on both Node and Cloudflare Workers, so they use no Node-only APIs; ESLint enforces this.
+`core`, `render` and `style-packs` must run on both Node and Cloudflare Workers, so they use no Node-only APIs; ESLint enforces this.
 
 ## Development
 
@@ -51,4 +108,12 @@ pnpm parity
 pnpm fixtures:generate
 ```
 
-Fixtures are synthetic and seeded, so regenerating them produces identical files.
+```bash
+pnpm pack:generate
+```
+
+```bash
+pnpm build:action
+```
+
+Fixtures and the placeholder pack are generated from fixed seeds, so regenerating them produces the same output. After changing anything the Action uses, run `pnpm build:action` and commit `dist/`; CI fails if it is stale.

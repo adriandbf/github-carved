@@ -136,7 +136,8 @@ Everything visual lives in a **style pack**, so new art styles (low-poly, sketch
 }
 ```
 
-- Stages below `branchAt × stages` resolve to `sharedFrames`; the rest resolve to the statue's own `frames`. The final stage has one frame per finish level.
+- Stages below `branchAt × stages` resolve to `sharedFrames`; the rest resolve to the statue's own `frames`. The final stage has one frame per finish level, named `<stage>-<finish>` (for example `35-polished.webp`); a missing finish falls back to the statue's last listed one. `branchAt × stages` must not exceed the final stage.
+- The `geo-placeholder` pack is small (about 0.7 MB of PNGs), so it is committed under `packs/` and ships inside the Action checkout with no download. Large packs such as photoreal marble use release assets as described below.
 - Every statue carries its credit and license. A build step generates `CREDITS.md` from the manifests.
 - Assets are hosted outside the Action bundle: on GitHub Release assets for the Action and in R2 for the hosted endpoint. The Action downloads only the frame it needs.
 
@@ -185,15 +186,15 @@ Published as `adriandbf/github-carved@v1` on the GitHub Marketplace. It's a Java
 
 ### Inputs
 
-| Input              | Required | Default                                         | Purpose                                                             |
-| ------------------ | -------- | ----------------------------------------------- | ------------------------------------------------------------------- |
-| `github_user_name` | yes      | —                                               | Whose contributions to read                                         |
-| `github_token`     | no       | `${{ github.token }}`                           | A personal access token here enables private contribution counts    |
-| `outputs`          | no       | `dist/carved-light.svg`, `dist/carved-dark.svg` | Newline-separated output paths, with `?theme=` and `?mode=` options |
-| `mode`             | no       | `auto`                                          | `monthly`, `wrapped` or `auto` (wrapped from Dec 15)                |
-| `year`             | no       | current                                         | Render a past year (backfill / gallery)                             |
-| `style_pack`       | no       | `photoreal-marble`                              | Which pack to use                                                   |
-| `caption`          | no       | `true`                                          | Show the caption strip                                              |
+| Input              | Required | Default                                                    | Purpose                                                                                                                                             |
+| ------------------ | -------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `github_user_name` | yes      | —                                                          | Whose contributions to read                                                                                                                         |
+| `github_token`     | no       | `${{ github.token }}`                                      | A personal access token here enables private contribution counts                                                                                    |
+| `outputs`          | no       | `dist/carved-light.svg`, `dist/carved-dark.svg?theme=dark` | Newline-separated output paths, with `?theme=light\|dark\|auto` (default `light`; `auto` switches with `prefers-color-scheme`) and `?mode=` options |
+| `mode`             | no       | `auto`                                                     | `monthly`, `wrapped` or `auto` (wrapped from Dec 15)                                                                                                |
+| `year`             | no       | current                                                    | Render a past year (backfill / gallery)                                                                                                             |
+| `style_pack`       | no       | `geo-placeholder` until phase 4 ships `photoreal-marble`   | Which pack to use                                                                                                                                   |
+| `caption`          | no       | `true`                                                     | Show the caption strip                                                                                                                              |
 
 ### Example workflow users copy
 
@@ -263,9 +264,9 @@ Six phases, in order. Each one ends with a working, tested state. The placeholde
 
 ### Phase 2 — Placeholder pack and Action end to end
 
-- [ ] `geo-placeholder` pack: procedurally generated stage frames (a block carving into a simple shape), with 2 statues and a shared rough-out
-- [ ] `render` builds monthly SVGs with crossfade + chip overlay and light/dark themes; snapshot tests; byte-identical across runs
-- [ ] Action bundled to `dist/`, with a CI check that fails if `dist/` is stale
+- [x] `geo-placeholder` pack: procedurally generated stage frames (a block carving into a simple shape), with 2 statues and a shared rough-out
+- [x] `render` builds monthly SVGs with crossfade + chip overlay and light/dark themes; snapshot tests; byte-identical across runs
+- [x] Action bundled to `dist/`, with a CI check that fails if `dist/` is stale
 - [ ] Tested live on Adrian's own profile repo through the `output` branch
 
 ### Phase 3 — Hosted endpoint

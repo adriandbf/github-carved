@@ -12,6 +12,7 @@ const frameTemplate = z
   });
 
 export const FINISH_LEVELS = ['rough', 'worked', 'polished'] as const;
+export type FinishLevel = (typeof FINISH_LEVELS)[number];
 
 const creditSchema = z.object({
   source: z.string().min(1),
@@ -54,6 +55,14 @@ export const manifestSchema = z
         duplicate(manifest.families.flatMap((family) => family.statues.map((statue) => statue.id))),
       ],
     ];
+    for (const family of manifest.families) {
+      if (family.branchAt * manifest.stages > manifest.stages - 1) {
+        context.addIssue({
+          code: 'custom',
+          message: `family "${family.id}" branches after the final stage; lower branchAt or add stages`,
+        });
+      }
+    }
     for (const [label, value] of checks) {
       if (value !== undefined)
         context.addIssue({ code: 'custom', message: `duplicate ${label} "${value}"` });

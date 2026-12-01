@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+
+import { InputError, parseInputs, parseOutputs, parseYear, type RawInputs } from '../src/inputs';
+
+const raw: RawInputs = {
+  githubUserName: 'adrian',
+  githubToken: 'test-token',
+  outputs: 'dist/carved-light.svg\ndist/carved-dark.svg?theme=dark\n',
+  mode: 'auto',
+  year: '',
+  stylePack: 'geo-placeholder',
+  caption: true,
+};
+
+describe('parseOutputs', () => {
+  it('parses paths with theme and mode options', () => {
+    expect(
+      parseOutputs(' dist/a.svg \n\ndist/b.svg?theme=dark&mode=wrapped\ndist/c.svg?theme=auto'),
+    ).toEqual([
+      { path: 'dist/a.svg', theme: 'light', mode: null },
+      { path: 'dist/b.svg', theme: 'dark', mode: 'wrapped' },
+      { path: 'dist/c.svg', theme: 'auto', mode: null },
+    ]);
+  });
+
+  it.each([
+    ['', /lists no files/],
+    ['dist/a.png', /must be an \.svg file/],
+    ['dist/a.svg?theme=sepia', /Invalid theme for dist\/a.svg "sepia"/],
+    ['dist/a.svg?mode=weekly', /Invalid mode/],
+    ['dist/a.svg?size=big', /Unknown option "size"/],
+  ])('rejects %j', (text, message) => {
+    expect(() => parseOutputs(text)).toThrow(message);
+  });
+});
+
+describe('parseYear', () => {
+  it('defaults to the current year', () => {
+    expect(parseYear('', 2026)).toBe(2026);
+  });
+
+  it('accepts past years', () => {
+    expect(parseYear('2024', 2026)).toBe(2024);
+  });
+
+  it.each(['2027', '2007', '20x4', '2024.5'])('rejects %j', (text) => {
+    expect(() => parseYear(text, 2026)).toThrow(InputError);
+  });
+});
+
+describe('parseInputs', () => {
+  it('builds a config from the raw inputs', () => {
+    expect(parseInputs(raw, 2026)).toMatchObject({
+      userName: 'adrian',
+      mode: 'auto',
+      year: 2026,
+      caption: true,
+    });
+  });
+
+  it('defaults a blank mode to auto', () => {
+    expect(parseInputs({ ...raw, mode: ' ' }, 2026).mode).toBe('auto');
+  });
+
+  it.each([
+    [{ githubUserName: ' ' }, /github_user_name is required/],
+    [{ githubToken: '' }, /github_token is empty/],
+    [{ stylePack: '../secrets' }, /Invalid style_pack/],
+    [{ mode: 'weekly' }, /Invalid mode "weekly"/],
+  ])('rejects %j', (override, message) => {
+    expect(() => parseInputs({ ...raw, ...override }, 2026)).toThrow(message);
+  });
+});

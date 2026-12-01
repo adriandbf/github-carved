@@ -1,0 +1,96 @@
+import type { RequestedMode } from '@carved/core';
+import type { ThemeOption } from '@carved/render';
+
+/** An invalid Action input; the message tells the user exactly what to fix. */
+export class InputError extends Error {
+  override readonly name = 'InputError';
+}
+
+export interface OutputTarget {
+  readonly path: string;
+  readonly theme: ThemeOption;
+  /** Overrides the `mode` input for this file when set. */
+  readonly mode: RequestedMode | null;
+}
+
+export interface ActionConfig {
+  readonly userName: string;
+  readonly token: string;
+  readonly outputs: readonly OutputTarget[];
+  readonly mode: RequestedMode;
+  readonly year: number;
+  readonly stylePack: string;
+  readonly caption: boolean;
+}
+
+const THEMES: readonly ThemeOption[] = ['light', 'dark', 'auto'];
+const MODES: readonly RequestedMode[] = ['monthly', 'wrapped', 'auto'];
+const STYLE_PACK_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** GitHub launched in 2008; there are no contributions before that. */
+const FIRST_YEAR = 2008;
+
+const oneOf = <T extends string>(allowed: readonly T[], value: string, label: string): T => {
+  if ((allowed as readonly string[]).includes(value)) return value as T;
+  throw new InputError(`Invalid ${label} "${value}". Use one of: ${allowed.join(', ')}.`);
+};
+
+/** Parses newline-separated output paths with optional `?theme=` and `?mode=` options. */
+export function parseOutputs(text: string): OutputTarget[] {
+  const lines = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.length === 0) throw new InputError('The outputs input lists no files.');
+  return lines.map((line) => {
+    const [path = '', query = ''] = line.split('?', 2);
+    if (!path.endsWith('.svg')) throw new InputError(`Output "${path}" must be an .svg file.`);
+    let theme: ThemeOption = 'light';
+    let mode: RequestedMode | null = null;
+    for (const [key, value] of new URLSearchParams(query)) {
+      if (key === 'theme') theme = oneOf(THEMES, value, `theme for ${path}`);
+      else if (key === 'mode') mode = oneOf(MODES, value, `mode for ${path}`);
+      else throw new InputError(`Unknown option "${key}" for ${path}. Supported: theme, mode.`);
+    }
+    return { path, theme, mode };
+  });
+}
+
+export function parseYear(text: string, currentYear: number): number {
+  if (text.trim() === '') return currentYear;
+  const year = Number(text);
+  if (!Number.isInteger(year) || year < FIRST_YEAR || year > currentYear) {
+    throw new InputError(
+      `Invalid year "${text}". Use a year from ${FIRST_YEAR} to ${currentYear}.`,
+    );
+  }
+  return year;
+}
+
+export interface RawInputs {
+  readonly githubUserName: string;
+  readonly githubToken: string;
+  readonly outputs: string;
+  readonly mode: string;
+  readonly year: string;
+  readonly stylePack: string;
+  readonly caption: boolean;
+}
+
+export function parseInputs(raw: RawInputs, currentYear: number): ActionConfig {
+  const userName = raw.githubUserName.trim();
+  if (userName === '') throw new InputError('github_user_name is required.');
+  if (raw.githubToken === '')
+    throw new InputError('github_token is empty. Leave it unset to use the default token.');
+  const stylePack = raw.stylePack.trim();
+  if (!STYLE_PACK_PATTERN.test(stylePack))
+    throw new InputError(`Invalid style_pack "${stylePack}".`);
+  return {
+    userName,
+    token: raw.githubToken,
+    outputs: parseOutputs(raw.outputs),
+    mode: oneOf(MODES, raw.mode.trim() || 'auto', 'mode'),
+    year: parseYear(raw.year, currentYear),
+    stylePack,
+    caption: raw.caption,
+  };
+}

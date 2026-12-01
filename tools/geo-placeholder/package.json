@@ -1,0 +1,14 @@
+{
+  "name": "@carved/geo-placeholder",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Procedurally generates the geo-placeholder style pack frames.",
+  "type": "module",
+  "scripts": {
+    "generate": "tsx src/generate.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@carved/style-packs": "workspace:*"
+  }
+}

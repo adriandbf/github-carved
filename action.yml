@@ -1,0 +1,43 @@
+name: GitHub Carved
+description: Carve your GitHub contributions into a marble bust for your profile README, revealed each December.
+author: adriandbf
+branding:
+  icon: award
+  color: gray-dark
+
+inputs:
+  github_user_name:
+    description: Whose contributions to read.
+    required: true
+  github_token:
+    description: Token for the GitHub API. A personal access token here enables private contribution counts.
+    required: false
+    default: ${{ github.token }}
+  outputs:
+    description: >-
+      Newline-separated SVG paths to write. Append ?theme=light|dark|auto and ?mode=monthly|wrapped|auto
+      to set options per file.
+    required: false
+    default: |
+      dist/carved-light.svg
+      dist/carved-dark.svg?theme=dark
+  mode:
+    description: monthly, wrapped, or auto (Wrapped from December 15).
+    required: false
+    default: auto
+  year:
+    description: Year to render, for backfills. Defaults to the current year.
+    required: false
+    default: ''
+  style_pack:
+    description: Which style pack to use.
+    required: false
+    default: geo-placeholder
+  caption:
+    description: Show the caption strip with the year, progress and statue name.
+    required: false
+    default: 'true'
+
+runs:
+  using: node24
+  main: dist/index.js
