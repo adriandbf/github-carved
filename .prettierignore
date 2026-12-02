@@ -9,3 +9,4 @@ apps/web/out/
 next-env.d.ts
 # Local agent worktrees (other checkouts of this repo)
 .claude/
+apps/endpoint/.assets/

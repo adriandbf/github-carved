@@ -22,3 +22,6 @@ packs/photoreal-marble/*
 .next/
 apps/web/out/
 next-env.d.ts
+
+# Worker static assets, assembled by apps/endpoint/scripts/build-assets.ts
+apps/endpoint/.assets/

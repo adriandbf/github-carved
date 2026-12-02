@@ -37,6 +37,7 @@ export default tseslint.config(
       'coverage/**',
       '**/.next/**',
       'apps/web/out/**',
+      'apps/endpoint/.assets/**',
       '**/next-env.d.ts',
       '.claude/**',
     ],

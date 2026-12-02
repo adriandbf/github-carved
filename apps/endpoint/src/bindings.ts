@@ -8,6 +8,11 @@ export interface KvStore {
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
 }
 
+/** The Worker's static assets binding. */
+export interface AssetsFetcher {
+  fetch(request: Request): Promise<Response>;
+}
+
 export interface PackBucket {
   get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
 }
@@ -24,7 +29,10 @@ export interface ResponseCache {
 
 export interface Env {
   readonly HISTORY: KvStore;
-  readonly PACKS: PackBucket;
+  /** Pack files in R2. When unbound, they are read from the static assets instead. */
+  readonly PACKS?: PackBucket;
+  /** Static assets: the demo site, plus pack files under /_packs/<pack id>/. */
+  readonly ASSETS?: AssetsFetcher;
   /** Limits GitHub fetches (cache misses) per client IP. Optional in local dev. */
   readonly MISS_LIMITER?: RateLimiter;
   readonly STYLE_PACK: string;
