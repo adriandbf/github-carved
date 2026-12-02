@@ -4,10 +4,10 @@ compatibility_date = "2026-07-01"
 
 [vars]
 STYLE_PACK = "geo-placeholder"
-# Fill these in for your GitHub App; set the private key with
-# `wrangler secret put GITHUB_APP_PRIVATE_KEY`.
-GITHUB_APP_ID = ""
-GITHUB_APP_INSTALLATION_ID = ""
+# The "Carved Endpoint for adriandbf" GitHub App (no permissions; public data only).
+# Its private key is a secret: `wrangler secret put GITHUB_APP_PRIVATE_KEY < key.pem`.
+GITHUB_APP_ID = "6030625"
+GITHUB_APP_INSTALLATION_ID = "188376057"
 
 [[kv_namespaces]]
 binding = "HISTORY"
