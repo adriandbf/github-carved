@@ -3,7 +3,7 @@ main = "src/index.ts"
 compatibility_date = "2026-07-01"
 
 [vars]
-STYLE_PACK = "geo-placeholder"
+STYLE_PACK = "photoreal-marble"
 # The "Carved Endpoint for adriandbf" GitHub App (no permissions; public data only).
 # Its private key is a secret: `wrangler secret put GITHUB_APP_PRIVATE_KEY < key.pem`.
 GITHUB_APP_ID = "6030625"
@@ -11,11 +11,15 @@ GITHUB_APP_INSTALLATION_ID = "188376057"
 
 [[kv_namespaces]]
 binding = "HISTORY"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "8c0e53d580ee410aa7b00d36c6d80f21"
 
-[[r2_buckets]]
-binding = "PACKS"
-bucket_name = "github-carved-packs"
+# The demo site and the style pack's files (under /_packs/<pack id>/), assembled by
+# `pnpm build:assets`. The Worker answers the paths below; everything else is the site.
+# Pack files can come from R2 instead by binding a bucket as PACKS (see the README).
+[assets]
+directory = ".assets"
+binding = "ASSETS"
+run_worker_first = ["/carved/*", "/wrapped/*", "/packs/*", "/_packs/*", "/health"]
 
 # Limits GitHub fetches (cache misses) per client IP.
 [[ratelimits]]

@@ -6,11 +6,12 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "deploy": "pnpm --filter @carved/web build && tsx scripts/build-assets.ts && wrangler deploy",
     "upload-pack": "tsx scripts/upload-pack.ts",
     "load-test": "tsx scripts/load-test.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p test/tsconfig.json && tsc -p scripts/tsconfig.json",
-    "preview": "tsx scripts/preview.ts"
+    "preview": "tsx scripts/preview.ts",
+    "build:assets": "tsx scripts/build-assets.ts"
   },
   "dependencies": {
     "@carved/core": "workspace:*",

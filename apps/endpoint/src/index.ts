@@ -1,7 +1,7 @@
 import type { Env, ExecutionContext, ResponseCache } from './bindings';
 import { installationTokenProvider } from './github-app';
 import { handleRequest } from './handler';
-import { r2PackSource, type PackSource } from './packs';
+import { assetsPackSource, r2PackSource, type PackSource } from './packs';
 import { textResponse } from './responses';
 
 const HTTP_INTERNAL_ERROR = 500;
@@ -13,7 +13,10 @@ let getToken: (() => Promise<string>) | null = null;
 function packSource(env: Env): PackSource {
   let source = packSources.get(env.STYLE_PACK);
   if (!source) {
-    source = r2PackSource(env.PACKS, env.STYLE_PACK);
+    if (env.PACKS) source = r2PackSource(env.PACKS, env.STYLE_PACK);
+    else if (env.ASSETS) source = assetsPackSource(env.ASSETS, env.STYLE_PACK);
+    else
+      throw new Error('Bind either PACKS (R2) or ASSETS (static assets) to serve the style pack.');
     packSources.set(env.STYLE_PACK, source);
   }
   return source;
