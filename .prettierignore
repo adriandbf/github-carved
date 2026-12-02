@@ -7,3 +7,5 @@ CREDITS.md
 .next/
 apps/web/out/
 next-env.d.ts
+# Local agent worktrees (other checkouts of this repo)
+.claude/
