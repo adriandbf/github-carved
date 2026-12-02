@@ -6,7 +6,7 @@
 
 Your GitHub contributions, carved into a marble bust. The block is carved a little more each month, and in December the finished statue is revealed with your year in review: your Wrapped.
 
-> **Status:** pre-release. Everything below works and is tested; the hosted URL and demo site aren't deployed yet, and the `v1` Action tag is created by the first release. See [docs/SPEC.md](docs/SPEC.md) for the design.
+> **Status:** live. The Action is released as `v1`, and the hosted URL and demo site run at [github-carved.jamie-798.workers.dev](https://github-carved.jamie-798.workers.dev). See [docs/SPEC.md](docs/SPEC.md) for the design.
 
 ## Two ways to use it
 
@@ -20,19 +20,22 @@ Your GitHub contributions, carved into a marble bust. The block is carved a litt
 
 ### Hosted URL
 
-Replace `<domain>` with the hosted site and `<you>` with your username:
+Paste this into your profile README with `<you>` replaced by your username, or preview yours first at [github-carved.jamie-798.workers.dev](https://github-carved.jamie-798.workers.dev):
 
 ```html
 <picture>
   <source
     media="(prefers-color-scheme: dark)"
-    srcset="https://<domain>/carved/<you>.svg?theme=dark"
+    srcset="https://github-carved.jamie-798.workers.dev/carved/<you>.svg?theme=dark"
   />
-  <img alt="GitHub Carved statue" src="https://<domain>/carved/<you>.svg" />
+  <img
+    alt="GitHub Carved statue"
+    src="https://github-carved.jamie-798.workers.dev/carved/<you>.svg"
+  />
 </picture>
 ```
 
-Your full Wrapped page lives at `https://<domain>/wrapped/<you>/<year>`.
+Your full Wrapped page lives at `https://github-carved.jamie-798.workers.dev/wrapped/<you>/<year>`.
 
 ### GitHub Action
 
@@ -201,10 +204,10 @@ The Worker in `apps/endpoint` serves `GET /carved/<username>.svg?theme=light|dar
 
 2. Put the App's `GITHUB_APP_ID` and `GITHUB_APP_INSTALLATION_ID` in `wrangler.toml`, and pick the pack with `STYLE_PACK`.
 
-3. Deploy. This builds the site, assembles the static assets (pack frames come from `packs/<pack>` or, if not rendered locally, the pack's GitHub Release) and uploads the Worker:
+3. Deploy (`run` matters: plain `pnpm deploy` is a built-in pnpm command). This builds the site, assembles the static assets (pack frames come from `packs/<pack>` or, if not rendered locally, the pack's GitHub Release) and uploads the Worker:
 
    ```bash
-   pnpm --filter @carved/endpoint deploy
+   pnpm --filter @carved/endpoint run deploy
    ```
 
 4. Store the App's private key as a secret (once; it survives redeploys):
