@@ -27,8 +27,9 @@ jobs:
 
       # While changesets are pending, this opens or updates a "chore: release" PR that
       # bumps versions and writes changelogs. Nothing is published to npm.
+      # v1 of the action is the one that supports Changesets CLI v2 (v2 requires CLI v3).
       - id: changesets
-        uses: changesets/action@v2
+        uses: changesets/action@v1
         with:
           version: pnpm changeset version
           title: 'chore: release'
