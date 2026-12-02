@@ -191,35 +191,31 @@ Fixtures and the placeholder pack are generated from fixed seeds, so regeneratin
 
 ## Deploying the hosted endpoint
 
-The Worker in `apps/endpoint` serves `GET /carved/<username>.svg?theme=light|dark|auto&year=YYYY&mode=monthly|wrapped|auto&caption=true|false` and `GET /health`. It needs a Cloudflare account and a GitHub App (no permissions required; public contribution data only).
+The Worker in `apps/endpoint` serves `GET /carved/<username>.svg?theme=light|dark|auto&year=YYYY&mode=monthly|wrapped|auto&caption=true|false`, `GET /wrapped/<username>/<year>`, versioned pack files under `/packs/`, and `GET /health`. The demo site and the style pack's frames ship with it as static assets, so one `*.workers.dev` (or custom) domain serves everything, with no R2 needed. It needs a Cloudflare account and a GitHub App with no permissions (it reads public contribution data only).
 
-1. Create the KV namespace and R2 bucket, then put the namespace id in `apps/endpoint/wrangler.toml`:
+1. Create the KV namespace and put its id in `apps/endpoint/wrangler.toml`:
 
    ```bash
    pnpm --filter @carved/endpoint exec wrangler kv namespace create HISTORY
    ```
 
-   ```bash
-   pnpm --filter @carved/endpoint exec wrangler r2 bucket create github-carved-packs
-   ```
+2. Put the App's `GITHUB_APP_ID` and `GITHUB_APP_INSTALLATION_ID` in `wrangler.toml`, and pick the pack with `STYLE_PACK`.
 
-2. Fill in `GITHUB_APP_ID` and `GITHUB_APP_INSTALLATION_ID` in `wrangler.toml`, and store the App's private key as a secret:
-
-   ```bash
-   pnpm --filter @carved/endpoint exec wrangler secret put GITHUB_APP_PRIVATE_KEY
-   ```
-
-3. Upload the art pack and deploy:
-
-   ```bash
-   pnpm --filter @carved/endpoint upload-pack geo-placeholder
-   ```
+3. Deploy. This builds the site, assembles the static assets (pack frames come from `packs/<pack>` or, if not rendered locally, the pack's GitHub Release) and uploads the Worker:
 
    ```bash
    pnpm --filter @carved/endpoint deploy
    ```
 
-For local development, copy `apps/endpoint/.dev.vars.example` to `.dev.vars`, upload the pack with `--local`, and run `pnpm --filter @carved/endpoint dev`. To look at pages and images locally (fixture data, no Cloudflare account), run `pnpm --filter @carved/endpoint preview [pack] [port]` and open `/wrapped/adrian-heavy/2026`. The load test runs the bundled Worker in workerd the same way:
+4. Store the App's private key as a secret (once; it survives redeploys):
+
+   ```bash
+   pnpm --filter @carved/endpoint exec wrangler secret put GITHUB_APP_PRIVATE_KEY < path/to/key.pem
+   ```
+
+To read pack files from R2 instead of the static assets, create a bucket, bind it as `PACKS` in `wrangler.toml` and run `pnpm --filter @carved/endpoint upload-pack <pack>`.
+
+For local development, copy `apps/endpoint/.dev.vars.example` to `.dev.vars`, run `pnpm --filter @carved/endpoint build:assets`, then `pnpm --filter @carved/endpoint dev`. To look at pages and images locally (fixture data, no Cloudflare account), run `pnpm --filter @carved/endpoint preview [pack] [port]` and open `/wrapped/adrian-heavy/2026`. The load test runs the bundled Worker in workerd the same way:
 
 ```bash
 pnpm --filter @carved/endpoint load-test

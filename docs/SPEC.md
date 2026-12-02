@@ -252,6 +252,8 @@ jobs:
 
 Cloudflare Workers + R2 + KV. R2 has no egress fees, which matters because every response carries roughly 200–400 KB of embedded frames.
 
+**Deployment note (2026-12-02):** the first deployment ships the style pack's frames, and the demo site, as Worker static assets instead of R2 (R2 needs a payment method on the account). The Worker reads frames through the assets binding from `/_packs/<pack id>/` and keeps the R2 path for later; changing pack version means a redeploy. One domain then serves both the site and the endpoint.
+
 - **Routes:** `GET /carved/:username.svg?theme=light|dark&year=YYYY&mode=monthly|wrapped`, plus `GET /health`.
 - **Data cache:** each user's `ContributionHistory` is stored in KV and refreshed after 24 hours (30 days for past years). Entries are kept for 60 days so a stale copy can stand in while GitHub is unavailable. Progress changes slowly, so a daily refresh is plenty.
 - **Response cache:** `Cache-Control: public, s-maxage=86400, stale-while-revalidate=604800`, plus ETags derived from (user, stage, theme, pack version). In practice the ETag hashes the whole render plan (frames, caption, overlay seed, pack version, renderer version), which covers those fields, and is computed before any frame is read, so a 304 costs no R2 reads. The Worker also stores responses in the Cache API under a normalized key (lower-cased login, every option spelled out).
