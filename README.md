@@ -131,7 +131,7 @@ Quiet months can be caught up later. In December the statue is always fully reve
 
 **Are private contributions counted?** Not by the hosted URL. With the Action, pass a personal access token (with read access to your contributions) as `github_token`.
 
-**Do I need ffmpeg?** Only for the `.png`, `.gif` and `.mp4` Wrapped extras. SVG outputs don't use it; if it's missing the Action tells you the one line to add.
+**Do I need ffmpeg?** Only for the `.png`, `.gif` and `.mp4` Wrapped extras. GitHub's Ubuntu runners don't include it, so add `sudo apt-get update && sudo apt-get install -y ffmpeg` before the Action (it also installs the fonts the share image uses). SVG outputs don't need it; if it's missing the Action tells you the one line to add.
 
 **Can I render a past year?** Yes: set `year` on the Action, or add `?year=` to the hosted URL. Past years always show the finished statue.
 

@@ -28,9 +28,10 @@ const FFMPEG_QUIET = ['-hide_banner', '-loglevel', 'error', '-y'];
 const STAGES_PER_SECOND = '5';
 const HOLD_FINAL_SECONDS = 2;
 const MP4_FPS = 25;
-const GIF_FPS = 12;
-const GIF_WIDTH = 360;
-const GIF_COLOURS = 128;
+// Tuned on the photoreal pack: 2.5 MB at 360 px/12 fps/128 colours, 1.4 MB with these.
+const GIF_FPS = 10;
+const GIF_WIDTH = 320;
+const GIF_COLOURS = 64;
 const SHARE_WIDTH = 1200;
 const SHARE_HEIGHT = 630;
 const SHARE_IMAGE_SIZE = 560;
@@ -131,7 +132,7 @@ export async function renderRevealVideo(options: {
             ...input,
             '-filter_complex',
             `${hold},framerate=fps=${GIF_FPS},scale=${GIF_WIDTH}:-1:flags=lanczos,split[a][b];` +
-              `[a]palettegen=max_colors=${GIF_COLOURS}:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`,
+              `[a]palettegen=max_colors=${GIF_COLOURS}:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`,
             '-loop',
             '0',
             options.outPath,
