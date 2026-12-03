@@ -11,7 +11,8 @@ export default function Credits() {
       <h1>Statue credits</h1>
       <p>
         Every statue comes from an openly licensed source. Thank you to the museums and scanners who
-        share them.
+        share them. To pick a statue yourself, pass its id to the Action's <code>statue</code> input
+        or add <code>?statue=&lt;id&gt;</code> to the hosted URL.
       </p>
       {packs.map((pack) => (
         <section key={pack.id}>
@@ -22,14 +23,18 @@ export default function Credits() {
             <thead>
               <tr>
                 <th>Statue</th>
+                <th>Id</th>
                 <th>Source</th>
                 <th>License</th>
               </tr>
             </thead>
             <tbody>
               {pack.statues.map((statue) => (
-                <tr key={`${statue.family}/${statue.name}`}>
+                <tr key={statue.id}>
                   <td>{statue.name}</td>
+                  <td>
+                    <code>{statue.id}</code>
+                  </td>
                   <td>
                     <a href={statue.url}>{statue.source}</a>
                   </td>

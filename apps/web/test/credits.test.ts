@@ -12,7 +12,12 @@ describe('loadPackCredits', () => {
     const packs = loadPackCredits(REPO_PACKS);
     expect(packs.map((pack) => pack.id)).toEqual(['geo-placeholder', 'photoreal-marble']);
     expect(packs[1]?.statues).toContainEqual(
-      expect.objectContaining({ name: 'Laocoön', license: 'CC0-1.0', family: 'bust-forward' }),
+      expect.objectContaining({
+        id: 'laocoon-01',
+        name: 'Laocoön',
+        license: 'CC0-1.0',
+        family: 'bust-forward',
+      }),
     );
   });
 

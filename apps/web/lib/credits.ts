@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { MANIFEST_FILE, parseManifest } from '@carved/style-packs';
 
 export interface StatueCredit {
+  /** What `statue` / `?statue=` take to pick this statue. */
+  readonly id: string;
   readonly name: string;
   readonly family: string;
   readonly source: string;
@@ -32,6 +34,7 @@ export function loadPackCredits(packsDir: string = PACKS_DIR): PackCredits[] {
       version: manifest.version,
       statues: manifest.families.flatMap((family) =>
         family.statues.map((statue) => ({
+          id: statue.id,
           name: statue.name,
           family: family.id,
           ...statue.credit,
