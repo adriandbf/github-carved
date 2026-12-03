@@ -103,6 +103,7 @@ In December the image becomes your Wrapped: from Dec 15 it steps through the yea
 | `mode`             | `auto`                                                     | `auto` switches to the year-end reveal from December 15                                                                                                                                                           |
 | `year`             | current year                                               | Render a past year                                                                                                                                                                                                |
 | `style_pack`       | `photoreal-marble`                                         | `photoreal-marble` (frames downloaded from a release) or `geo-placeholder` (bundled)                                                                                                                              |
+| `statue`           | picked from your style                                     | A statue id from the style pack to always use                                                                                                                                                                     |
 | `caption`          | `true`                                                     | Show the year, progress and statue name under the image                                                                                                                                                           |
 
 ## How carving works
@@ -117,7 +118,7 @@ Quiet months can be caught up later. In December the statue is always fully reve
 
 ## FAQ
 
-**How is my statue chosen?** From your username and the year, so it never changes mid-year. Until about April every statue in a family shows the same rough-out, so the reveal stays a surprise.
+**How is my statue chosen?** From how you contribute between January and March: steady (most days), sprinter (in bursts), weekender (mostly weekends) or quiet. Each statue in a pack suits some of those styles, and among the ones that suit you the pick is fixed by your username and the year, so it never changes mid-year. Until about April every statue in a family shows the same rough-out, so the reveal stays a surprise. To pick one yourself, set the Action's `statue` input or add `?statue=<id>` to the hosted URL (ids are on the [credits page](https://github-carved.jamie-798.workers.dev/credits/)).
 
 **My image hasn't updated.** GitHub serves README images through its camo proxy, which caches them for a while. The statue itself only changes once a day, so give it time.
 

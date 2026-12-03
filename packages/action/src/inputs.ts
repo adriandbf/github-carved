@@ -29,6 +29,8 @@ export interface ActionConfig {
   readonly pushToBranch: string | null;
   /** Keep the README's image section up to date (needs pushToBranch). */
   readonly updateReadme: boolean;
+  /** A statue id the user chose, or null to pick one from their contributor style. */
+  readonly statue: string | null;
 }
 
 const THEMES: readonly ThemeOption[] = ['light', 'dark', 'auto'];
@@ -102,6 +104,7 @@ export interface RawInputs {
   readonly caption: boolean;
   readonly pushToBranch: string;
   readonly updateReadme: boolean;
+  readonly statue: string;
 }
 
 export function parseInputs(raw: RawInputs, currentYear: number): ActionConfig {
@@ -115,6 +118,10 @@ export function parseInputs(raw: RawInputs, currentYear: number): ActionConfig {
   const pushToBranch = raw.pushToBranch.trim() || null;
   if (pushToBranch !== null && !BRANCH_PATTERN.test(pushToBranch)) {
     throw new InputError(`Invalid push_to_branch "${pushToBranch}".`);
+  }
+  const statue = raw.statue.trim() || null;
+  if (statue !== null && !STYLE_PACK_PATTERN.test(statue)) {
+    throw new InputError(`Invalid statue "${statue}".`);
   }
   if (raw.updateReadme && pushToBranch === null) {
     throw new InputError(
@@ -131,5 +138,6 @@ export function parseInputs(raw: RawInputs, currentYear: number): ActionConfig {
     caption: raw.caption,
     pushToBranch,
     updateReadme: raw.updateReadme,
+    statue,
   };
 }

@@ -1,12 +1,15 @@
 import {
   addDays,
-  assignStatue,
+  chooseStatue,
   computeProgress,
+  contributorProfile,
+  currentStreak,
   endOfYear,
   finishLevelFor,
   formatIsoDate,
   minDate,
   parseIsoDate,
+  recentEffort,
   resolveMode,
   stageForProgress,
   type CarveMode,
@@ -32,7 +35,12 @@ import { renderCarvedSvg, type ThemedFrames, type ThemeName } from './svg';
 export type ThemeOption = ThemeName | 'auto';
 
 /** Bump when the SVG markup changes, so caches keyed on a plan fingerprint are invalidated. */
-export const RENDER_VERSION = '1';
+export const RENDER_VERSION = '2';
+
+/** A month this much busier than usual gets the liveliest chisel overlay. */
+const FULL_EFFORT = 1.5;
+/** The monthly caption mentions the current streak once it is this long. */
+const STREAK_CAPTION_MIN_DAYS = 7;
 
 export interface CarvingPlanRequest {
   readonly history: ContributionHistory;
@@ -43,6 +51,8 @@ export interface CarvingPlanRequest {
   readonly caption: boolean;
   readonly manifest: StyleManifest;
   readonly rules: CarvingRules;
+  /** A statue id the user chose; otherwise one is picked from their contributor style. */
+  readonly statue?: string | null;
 }
 
 export interface CarvingRequest extends CarvingPlanRequest {
@@ -76,6 +86,8 @@ export interface CarvingPlan {
   readonly caption: string | null;
   readonly title: string;
   readonly overlaySeed: string | null;
+  /** 0–1: how lively the chisel overlay is, from the last few weeks' activity. */
+  readonly overlayIntensity: number;
 }
 
 export interface CarvingResult {
@@ -114,8 +126,9 @@ export async function planCarving(
   const previousStage = stageForProgress(previous.progress, manifest.stages);
   const finish = current.finish ?? finishLevelFor(current.activityScore, rules);
   const family = primaryFamily(manifest);
-  const statue = await assignStatue(history.login, year, family.statues);
+  const statue = await statueFor(request, family);
   const revealed = !isSharedStage(manifest, family, stage);
+  const streak = currentStreak(history, asOf).length;
 
   const frames = themesFor(request.theme).map((theme): PlannedFrames => {
     const path = (frameStage: number) =>
@@ -141,10 +154,11 @@ export async function planCarving(
     height: manifest.frameSize[1],
     frames,
     caption: request.caption
-      ? captionText(year, mode, current.progress, revealed ? statue : null, finish)
+      ? captionText(year, mode, current.progress, revealed ? statue : null, finish, streak)
       : null,
     title: `GitHub Carved: ${history.login}'s ${year} statue, ${progressPercent(current.progress)}% carved`,
     overlaySeed: `${history.login.toLowerCase()}:${year}-${month}`,
+    overlayIntensity: Math.min(1, recentEffort(history, year, asOf, rules) / FULL_EFFORT),
   };
   const summary: CarvingSummary = {
     mode,
@@ -187,6 +201,7 @@ export function planPlaceholder(options: {
     caption: options.message,
     title: `GitHub Carved: ${options.message}`,
     overlaySeed: null,
+    overlayIntensity: 0,
   };
 }
 
@@ -211,6 +226,7 @@ export async function renderPlan(plan: CarvingPlan, loadFile: PackFileLoader): P
     caption: plan.caption,
     title: plan.title,
     overlaySeed: plan.overlaySeed,
+    overlayIntensity: plan.overlayIntensity,
   });
 }
 
@@ -232,16 +248,41 @@ function captionText(
   progress: number,
   statue: StyleStatue | null,
   finish: FinishLevel,
+  streak: number,
 ): string {
   const parts =
     mode === 'wrapped'
       ? [String(year), 'revealed', statue?.name, `${finish} finish`]
-      : [String(year), `${progressPercent(progress)}% carved`, statue?.name];
+      : [
+          String(year),
+          `${progressPercent(progress)}% carved`,
+          statue?.name,
+          streak >= STREAK_CAPTION_MIN_DAYS ? `${streak}-day streak` : undefined,
+        ];
   return parts.filter((part) => part !== undefined).join(' · ');
 }
 
 function themesFor(theme: ThemeOption): readonly ThemeName[] {
   return theme === 'auto' ? THEMES_FOR_AUTO : [theme];
+}
+
+/**
+ * The user's statue for the year: their own pick, or one suited to how they
+ * contribute (commits-v1; see contributorProfile and chooseStatue).
+ */
+export async function statueFor(
+  request: CarvingPlanRequest,
+  family: StyleFamily,
+): Promise<StyleStatue> {
+  const { history, year, rules } = request;
+  const profile = contributorProfile(history, year, minDate(request.asOf, endOfYear(year)), rules);
+  return chooseStatue({
+    username: history.login,
+    year,
+    statues: family.statues,
+    style: profile.style,
+    requested: request.statue ?? null,
+  });
 }
 
 // v1 packs have a single family; families will be chosen per user later.

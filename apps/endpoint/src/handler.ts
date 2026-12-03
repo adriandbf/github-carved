@@ -11,7 +11,13 @@ import {
   revealFramePaths,
   type ThemeOption,
 } from '@carved/render';
-import { findStatue, frameMimeType, ManifestError, MANIFEST_FILE } from '@carved/style-packs';
+import {
+  findStatue,
+  frameMimeType,
+  ManifestError,
+  MANIFEST_FILE,
+  type StyleManifest,
+} from '@carved/style-packs';
 
 import type { KvStore, RateLimiter, ResponseCache } from './bindings';
 import { getHistory, TooManyRequestsError, type HistoryResult } from './history-cache';
@@ -22,6 +28,7 @@ import {
   matchPackFileRoute,
   matchWrappedRoute,
   parseCarvedParams,
+  parseStatue,
   parseWrappedParams,
   responseCacheKey,
   wrappedCacheKey,
@@ -107,6 +114,15 @@ async function serveStatue(
     if (!(error instanceof InvalidRequestError)) throw error;
     return placeholder(deps, themeHint, error.message, HTTP.badRequest, CACHE_ERROR);
   }
+  if (params.statue !== null && !hasStatue(manifest, params.statue)) {
+    return placeholder(
+      deps,
+      params.theme,
+      `Unknown statue "${params.statue}"`,
+      HTTP.badRequest,
+      CACHE_ERROR,
+    );
+  }
 
   const pack = `${manifest.id}@${manifest.version}`;
   const cacheKey = responseCacheKey(params, pack);
@@ -129,6 +145,7 @@ async function serveStatue(
     caption: params.caption,
     manifest,
     rules: RULES_V1,
+    statue: params.statue,
   });
   const etag = await etagFor(planFingerprint(plan));
   const cacheControl = result.stale ? CACHE_DEGRADED : CACHE_FRESH;
@@ -172,15 +189,20 @@ async function serveWrappedPage(
 ): Promise<Response> {
   const now = deps.now();
   let params: { login: string; year: number };
+  let requestedStatue: string | null;
   try {
     params = parseWrappedParams(route.username, route.year, now.getUTCFullYear());
+    requestedStatue = parseStatue(url.searchParams);
   } catch (error) {
     if (!(error instanceof InvalidRequestError)) throw error;
     return errorPage(error.message, HTTP.badRequest);
   }
   const manifest = await deps.pack.manifest();
+  if (requestedStatue !== null && !hasStatue(manifest, requestedStatue)) {
+    return errorPage(`Unknown statue "${requestedStatue}".`, HTTP.badRequest);
+  }
   const pack = `${manifest.id}@${manifest.version}`;
-  const cacheKey = wrappedCacheKey(params.login, params.year, pack);
+  const cacheKey = wrappedCacheKey(params.login, params.year, pack, requestedStatue);
   const cached = await deps.cache?.match(cacheKey);
   if (cached) return cached;
 
@@ -199,6 +221,7 @@ async function serveWrappedPage(
     caption: true,
     manifest,
     rules: RULES_V1,
+    statue: requestedStatue,
   });
   const statueId = wrapped.summary.statueId;
   const statue = findStatue(primaryFamily(manifest), statueId);
@@ -325,4 +348,10 @@ async function placeholder(
 ): Promise<Response> {
   const plan = planPlaceholder({ manifest: await deps.pack.manifest(), theme, message });
   return svgResponse(await renderPlan(plan, deps.pack.loadFile), { status, cacheControl, headers });
+}
+
+function hasStatue(manifest: StyleManifest, statue: string): boolean {
+  return manifest.families.some((family) =>
+    family.statues.some((candidate) => candidate.id === statue),
+  );
 }

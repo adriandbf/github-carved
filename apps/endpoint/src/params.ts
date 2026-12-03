@@ -7,6 +7,8 @@ export interface CarvedParams {
   readonly year: number;
   readonly mode: RequestedMode;
   readonly caption: boolean;
+  /** A statue id the viewer asked for, or null to pick one from the contributor style. */
+  readonly statue: string | null;
 }
 
 /** A malformed request; the message is shown to the user in the placeholder image. */
@@ -18,7 +20,8 @@ const CARVED_ROUTE = /^\/carved\/([^/]+)\.svg$/;
 const THEMES: readonly ThemeOption[] = ['light', 'dark', 'auto'];
 const MODES: readonly RequestedMode[] = ['monthly', 'wrapped', 'auto'];
 const FIRST_YEAR = 2008;
-const SUPPORTED_PARAMS = new Set(['theme', 'year', 'mode', 'caption']);
+const SUPPORTED_PARAMS = new Set(['theme', 'year', 'mode', 'caption', 'statue']);
+const STATUE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** The username in a `/carved/:username.svg` path, or null if the path doesn't match. */
 export function matchCarvedRoute(pathname: string): string | null {
@@ -55,6 +58,7 @@ export function parseCarvedParams(
     year,
     mode: oneOf(MODES, query.get('mode') ?? 'auto', 'mode'),
     caption: caption === 'true',
+    statue: parseStatue(query),
   };
 }
 
@@ -68,6 +72,7 @@ export function responseCacheKey(params: CarvedParams, pack: string): string {
     year: String(params.year),
     mode: params.mode,
     caption: String(params.caption),
+    statue: params.statue ?? '',
     pack,
   });
   return `https://cache.github-carved.internal/carved/${params.login.toLowerCase()}.svg?${query.toString()}`;
@@ -83,6 +88,14 @@ export function matchWrappedRoute(pathname: string): { username: string; year: s
   const match = WRAPPED_ROUTE.exec(pathname);
   if (!match?.[1] || !match[2]) return null;
   return { username: decodeURIComponent(match[1]), year: match[2] };
+}
+
+/** The optional `?statue=` choice; unknown ids are rejected against the pack later. */
+export function parseStatue(query: URLSearchParams): string | null {
+  const statue = query.get('statue');
+  if (statue === null || statue === '') return null;
+  if (!STATUE_ID.test(statue)) throw new InvalidRequestError('Not a valid statue id');
+  return statue;
 }
 
 export function parseWrappedParams(
@@ -107,6 +120,12 @@ export function matchPackFileRoute(
   return { packId: match[1], version: match[2], path: match[3] };
 }
 
-export function wrappedCacheKey(login: string, year: number, pack: string): string {
-  return `https://cache.github-carved.internal/wrapped/${login.toLowerCase()}/${year}?pack=${encodeURIComponent(pack)}`;
+export function wrappedCacheKey(
+  login: string,
+  year: number,
+  pack: string,
+  statue: string | null = null,
+): string {
+  const query = new URLSearchParams({ statue: statue ?? '', pack });
+  return `https://cache.github-carved.internal/wrapped/${login.toLowerCase()}/${year}?${query.toString()}`;
 }

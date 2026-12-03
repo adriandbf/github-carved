@@ -1,10 +1,25 @@
 import { CarvedError } from './errors';
+import type { ContributorStyle } from './profile';
 
 export interface StatueRef {
   readonly id: string;
+  /** Contributor styles this statue suits (commits-v1); untagged statues suit everyone. */
+  readonly styles?: readonly ContributorStyle[] | undefined;
 }
 
 export const ASSIGNMENT_RULE_RANDOM_V1 = 'random-v1';
+export const ASSIGNMENT_RULE_COMMITS_V1 = 'commits-v1';
+export type AssignmentRule = typeof ASSIGNMENT_RULE_RANDOM_V1 | typeof ASSIGNMENT_RULE_COMMITS_V1;
+
+/**
+ * Year pinning: earlier years keep the rule they were carved with, so a past
+ * statue never changes. commits-v1 applies from this year on.
+ */
+export const COMMITS_V1_FROM_YEAR = 2026;
+
+export function assignmentRuleFor(year: number): AssignmentRule {
+  return year >= COMMITS_V1_FROM_YEAR ? ASSIGNMENT_RULE_COMMITS_V1 : ASSIGNMENT_RULE_RANDOM_V1;
+}
 
 /**
  * random-v1: index = SHA-256(lowercase(username) + ":" + year) mod n.
@@ -42,4 +57,39 @@ export async function assignStatue<T extends StatueRef>(
     throw new CarvedError('INVALID_INPUT', `No statue at index ${index}.`);
   }
   return statue;
+}
+
+export interface StatueChoice<T extends StatueRef> {
+  readonly username: string;
+  readonly year: number;
+  readonly statues: readonly T[];
+  /** The contributor's style (see contributorProfile). */
+  readonly style: ContributorStyle;
+  /** A statue id the user asked for, which wins over any rule. */
+  readonly requested?: string | null;
+}
+
+/**
+ * Picks the statue for a user and year. A requested statue wins; otherwise
+ * commits-v1 narrows the family to statues tagged with the user's style (or all
+ * of them, if none is) and hashes within those, while random-v1 hashes across all.
+ */
+export async function chooseStatue<T extends StatueRef>(choice: StatueChoice<T>): Promise<T> {
+  const { statues, requested } = choice;
+  if (requested) {
+    const statue = statues.find((candidate) => candidate.id === requested);
+    if (!statue) {
+      const known = statues.map((candidate) => candidate.id).join(', ');
+      throw new CarvedError(
+        'INVALID_INPUT',
+        `Unknown statue "${requested}". This style pack has: ${known}.`,
+      );
+    }
+    return statue;
+  }
+  if (assignmentRuleFor(choice.year) === ASSIGNMENT_RULE_RANDOM_V1) {
+    return assignStatue(choice.username, choice.year, statues);
+  }
+  const suited = statues.filter((statue) => statue.styles?.includes(choice.style));
+  return assignStatue(choice.username, choice.year, suited.length > 0 ? suited : statues);
 }

@@ -34,6 +34,7 @@ async function main(): Promise<void> {
       caption: core.getBooleanInput('caption'),
       pushToBranch: core.getInput('push_to_branch'),
       updateReadme: core.getBooleanInput('update_readme'),
+      statue: core.getInput('statue'),
     },
     Number(today.slice(0, 4)),
   );

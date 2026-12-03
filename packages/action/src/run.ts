@@ -97,6 +97,7 @@ export async function run(config: ActionConfig, deps: RunDependencies): Promise<
       caption: config.caption,
       manifest,
       rules: RULES_V1,
+      statue: config.statue,
     };
     if (output.kind === 'svg') {
       planned.push({ output, kind: 'svg', ...(await planStatue(request)) });

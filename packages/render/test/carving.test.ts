@@ -172,3 +172,50 @@ describe('planPlaceholder', () => {
     expect(svg).not.toContain('class="chip');
   });
 });
+
+describe('personal statues', () => {
+  const plan = async (name: FixtureName, overrides: Partial<CarvingRequest> = {}) =>
+    planCarving({
+      history: await history(name),
+      year: 2026,
+      asOf: '2026-11-30',
+      mode: 'monthly',
+      theme: 'light',
+      caption: true,
+      manifest,
+      rules: RULES_V1,
+      ...overrides,
+    });
+
+  it('gives a steady contributor and a sprinter different statues', async () => {
+    expect((await plan('heavy')).summary.statueId).toBe('sphere-01');
+    expect((await plan('sparse')).summary.statueId).toBe('spire-01');
+  });
+
+  it('honours a chosen statue', async () => {
+    expect((await plan('heavy', { statue: 'spire-01' })).summary.statueId).toBe('spire-01');
+    await expect(plan('heavy', { statue: 'zeus-09' })).rejects.toThrow(/Unknown statue "zeus-09"/);
+  });
+
+  it('mentions a streak of a week or more in the caption', async () => {
+    const days: Record<string, number> = {};
+    for (let day = 20; day <= 30; day++) days[`2026-11-${day}`] = 3;
+    const streaky = {
+      ...(await history('sparse')),
+      days: { ...(await history('sparse')).days, ...days },
+    };
+    expect((await plan('sparse', { history: streaky })).plan.caption).toMatch(/· 11-day streak$/);
+    expect((await plan('sparse')).plan.caption).not.toMatch(/streak/);
+  });
+
+  it('livens the chisel overlay with effort relative to your own usual month', async () => {
+    // A typical month for this very active user gives a moderate overlay, not a maximal one.
+    expect((await plan('heavy')).plan.overlayIntensity).toBeCloseTo(0.6, 1);
+    expect((await plan('zero')).plan.overlayIntensity).toBe(0);
+    const burst: Record<string, number> = {};
+    for (let day = 10; day <= 25; day++) burst[`2026-11-${day}`] = 5;
+    const sparse = await history('sparse');
+    const busy = { ...sparse, days: { ...sparse.days, ...burst } };
+    expect((await plan('sparse', { history: busy })).plan.overlayIntensity).toBe(1);
+  });
+});

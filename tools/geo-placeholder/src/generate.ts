@@ -27,6 +27,11 @@ const CREDIT = {
   license: 'CC0-1.0',
   url: 'https://github.com/adriandbf/github-carved',
 };
+/** Which contributor styles each statue suits (commits-v1). */
+const STATUE_STYLES: Readonly<Record<string, readonly string[]>> = {
+  'sphere-01': ['steady', 'weekender'],
+  'spire-01': ['sprinter'],
+};
 const STATUE_NAMES: Readonly<Record<string, string>> = {
   'sphere-01': 'The Sphere',
   'spire-01': 'The Spire',
@@ -34,7 +39,7 @@ const STATUE_NAMES: Readonly<Record<string, string>> = {
 
 const manifest: StyleManifest = parseManifest({
   id: 'geo-placeholder',
-  version: '1.0.0',
+  version: '1.1.0',
   stages: STAGES,
   frameSize: [FRAME_SIZE, FRAME_SIZE],
   themes: Object.keys(THEMES),
@@ -48,6 +53,7 @@ const manifest: StyleManifest = parseManifest({
         name: STATUE_NAMES[statue.id],
         frames: `statues/${statue.id}/{theme}/{stage}.png`,
         finishes: FINISHES,
+        styles: STATUE_STYLES[statue.id],
         credit: CREDIT,
       })),
     },

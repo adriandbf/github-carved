@@ -37,10 +37,10 @@ describe('/wrapped/:username/:year', () => {
     expect(html).toContain('<h1>adrian-heavy&apos;s 2026, carved</h1>');
     expect(html.match(/<picture class="stage/g)).toHaveLength(36);
     expect(html).toContain(
-      'srcset="https://carved.example/packs/geo-placeholder@1.0.0/families/blockform/shared/dark/0.png"',
+      'srcset="https://carved.example/packs/geo-placeholder@1.1.0/families/blockform/shared/dark/0.png"',
     );
     expect(html).toMatch(
-      /<meta property="og:image" content="https:\/\/carved\.example\/packs\/geo-placeholder@1\.0\.0\/statues\/[a-z]+-01\/light\/35-\w+\.png">/,
+      /<meta property="og:image" content="https:\/\/carved\.example\/packs\/geo-placeholder@1\.1\.0\/statues\/[a-z]+-01\/light\/35-\w+\.png">/,
     );
     expect(html).toContain(
       'src=&quot;https://carved.example/carved/adrian-heavy.svg?year=2026&amp;mode=wrapped&quot;',
@@ -79,7 +79,7 @@ describe('/wrapped/:username/:year', () => {
 describe('/packs/<id>@<version>/<path>', () => {
   it('serves frames of the deployed pack as immutable', async () => {
     const response = await handleRequest(
-      get('/packs/geo-placeholder@1.0.0/statues/sphere-01/light/35-polished.png'),
+      get('/packs/geo-placeholder@1.1.0/statues/sphere-01/light/35-polished.png'),
       testDeps(),
     );
     expect(response.status).toBe(200);
@@ -92,7 +92,7 @@ describe('/packs/<id>@<version>/<path>', () => {
 
   it('serves the manifest as JSON', async () => {
     const response = await handleRequest(
-      get('/packs/geo-placeholder@1.0.0/manifest.json'),
+      get('/packs/geo-placeholder@1.1.0/manifest.json'),
       testDeps(),
     );
     expect(response.headers.get('content-type')).toBe('application/json');
@@ -102,8 +102,33 @@ describe('/packs/<id>@<version>/<path>', () => {
   it.each([
     '/packs/geo-placeholder@9.9.9/manifest.json',
     '/packs/photoreal-marble@1.0.0/manifest.json',
-    '/packs/geo-placeholder@1.0.0/statues/missing.png',
+    '/packs/geo-placeholder@1.1.0/statues/missing.png',
   ])('returns 404 for %s', async (path) => {
     expect((await handleRequest(get(path), testDeps())).status).toBe(404);
+  });
+});
+
+describe('choosing a statue', () => {
+  it('carves the chosen statue on the image and the Wrapped page', async () => {
+    const svg = await (
+      await handleRequest(get('/carved/adrian-heavy.svg?mode=wrapped&statue=spire-01'), testDeps())
+    ).text();
+    expect(svg).toContain('The Spire');
+    const page = await (
+      await handleRequest(get('/wrapped/adrian-heavy/2026?statue=spire-01'), testDeps())
+    ).text();
+    expect(page).toContain('statues/spire-01/');
+  });
+
+  it('rejects a statue the pack does not have, before calling GitHub', async () => {
+    const response = await handleRequest(
+      get('/carved/adrian-heavy.svg?statue=zeus-09'),
+      testDeps(),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('Unknown statue &quot;zeus-09&quot;');
+    expect(
+      (await handleRequest(get('/wrapped/adrian-heavy/2026?statue=zeus-09'), testDeps())).status,
+    ).toBe(400);
   });
 });

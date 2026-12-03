@@ -5,7 +5,7 @@ const FAQ = [
   {
     question: 'How is my statue chosen?',
     answer:
-      'Each year a statue is picked from your username and the year, so it never changes mid-year. Until about April every statue in a family looks the same rough-out, so the reveal stays a surprise.',
+      'From how you contribute between January and March: steady, in sprints, mostly at weekends, or quietly. Each statue suits some of those styles, and the pick never changes mid-year. Until about April every statue in a family shows the same rough-out, so the reveal stays a surprise. You can also choose one yourself.',
   },
   {
     question: 'How fast does it carve?',

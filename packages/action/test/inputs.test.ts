@@ -12,6 +12,7 @@ const raw: RawInputs = {
   caption: true,
   pushToBranch: 'output',
   updateReadme: false,
+  statue: '',
 };
 
 describe('parseOutputs', () => {
@@ -102,5 +103,13 @@ describe('publishing inputs', () => {
     expect(() => parseInputs({ ...raw, pushToBranch: '', updateReadme: true }, 2026)).toThrow(
       /update_readme .* needs push_to_branch/,
     );
+  });
+});
+
+describe('statue input', () => {
+  it('is optional and validated', () => {
+    expect(parseInputs(raw, 2026).statue).toBeNull();
+    expect(parseInputs({ ...raw, statue: ' sphere-01 ' }, 2026).statue).toBe('sphere-01');
+    expect(() => parseInputs({ ...raw, statue: '../x' }, 2026)).toThrow(/Invalid statue/);
   });
 });
