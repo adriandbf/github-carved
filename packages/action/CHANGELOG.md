@@ -1,5 +1,11 @@
 # @carved/action
 
+## 1.4.0
+
+### Minor Changes
+
+- 81d989c: Five more busts in the photoreal pack (Head of David, George Washington, Venus de Milo, Zeus of the Artemision and Apollo Belvedere), chosen automatically from 2027 or by id now. Frames download from per-statue releases.
+
 ## 1.3.0
 
 ### Minor Changes
