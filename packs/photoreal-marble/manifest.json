@@ -1,6 +1,6 @@
 {
   "id": "photoreal-marble",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "stages": 36,
   "frameSize": [
     600,
@@ -18,6 +18,7 @@
     16
   ],
   "finishFrom": 26,
+  "releaseLayout": "per-statue",
   "families": [
     {
       "id": "bust-forward",
@@ -37,7 +38,106 @@
             "source": "Bust of Laocoön, Scan the World, from the SMK Royal Cast Collection, Denmark",
             "license": "CC0-1.0",
             "url": "https://zenodo.org/records/21243996"
-          }
+          },
+          "styles": [
+            "sprinter"
+          ]
+        },
+        {
+          "id": "david-01",
+          "name": "Head of David",
+          "frames": "statues/david-01/{theme}/{stage}_{angle}.webp",
+          "finishes": [
+            "rough",
+            "worked",
+            "polished"
+          ],
+          "credit": {
+            "source": "Head of Michelangelo's David, SMK Royal Cast Collection (KAS2232), Denmark",
+            "license": "Public Domain Mark 1.0",
+            "url": "https://www.myminifactory.com/object/3d-print-head-of-michelangelo-s-david-52645"
+          },
+          "styles": [
+            "weekender"
+          ],
+          "fromYear": 2027
+        },
+        {
+          "id": "washington-01",
+          "name": "George Washington",
+          "frames": "statues/washington-01/{theme}/{stage}_{angle}.webp",
+          "finishes": [
+            "rough",
+            "worked",
+            "polished"
+          ],
+          "credit": {
+            "source": "George Washington bust, Smithsonian National Portrait Gallery (NPG.70.4), Massimiliano Ravenna after Giuseppe Ceracchi",
+            "license": "CC0-1.0",
+            "url": "https://sketchfab.com/3d-models/george-washington-bust-23630d35f855409e9c00c810b1416c71"
+          },
+          "styles": [
+            "steady"
+          ],
+          "fromYear": 2027
+        },
+        {
+          "id": "venus-01",
+          "name": "Venus de Milo",
+          "frames": "statues/venus-01/{theme}/{stage}_{angle}.webp",
+          "finishes": [
+            "rough",
+            "worked",
+            "polished"
+          ],
+          "credit": {
+            "source": "Venus de Milo (Aphrodite of Milos), SMK Royal Cast Collection (KAS434/1), Denmark, cropped to a bust",
+            "license": "CC0-1.0",
+            "url": "https://zenodo.org/records/10318081"
+          },
+          "styles": [
+            "quiet",
+            "steady"
+          ],
+          "fromYear": 2027
+        },
+        {
+          "id": "zeus-01",
+          "name": "Zeus of the Artemision",
+          "frames": "statues/zeus-01/{theme}/{stage}_{angle}.webp",
+          "finishes": [
+            "rough",
+            "worked",
+            "polished"
+          ],
+          "credit": {
+            "source": "Zeus or Poseidon from the Artemision, SMK Royal Cast Collection (KAS2100), Denmark, cropped to a bust",
+            "license": "CC0-1.0",
+            "url": "https://sketchfab.com/3d-models/zeus-or-poseidon-from-the-artemision-d4876aa609304682945145debedfc77e"
+          },
+          "styles": [
+            "sprinter"
+          ],
+          "fromYear": 2027
+        },
+        {
+          "id": "apollo-01",
+          "name": "Apollo Belvedere",
+          "frames": "statues/apollo-01/{theme}/{stage}_{angle}.webp",
+          "finishes": [
+            "rough",
+            "worked",
+            "polished"
+          ],
+          "credit": {
+            "source": "Apollo Belvedere, SMK Royal Cast Collection (KAS353), Denmark, cropped to a bust",
+            "license": "CC0-1.0",
+            "url": "https://sketchfab.com/3d-models/apollo-belvedere-fe5c0cffdc2a4f3985872212c692af0c"
+          },
+          "styles": [
+            "weekender"
+          ],
+          "fromYear": 2027
         }
       ]
     }

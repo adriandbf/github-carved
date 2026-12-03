@@ -15,9 +15,26 @@ import { ManifestError, type StyleManifest } from './manifest';
 export const ASSET_SEPARATOR = '__';
 const ASSET_SEGMENT = /^[A-Za-z0-9.-](?:[A-Za-z0-9._-]*[A-Za-z0-9.-])?$/;
 
-/** The GitHub Release that hosts a pack version's frames, e.g. `pack-photoreal-marble-v1.0.0`. */
+/**
+ * The main GitHub Release of a pack version, e.g. `pack-photoreal-marble-v1.0.0`. It
+ * holds the manifest and, unless the pack is released per statue, every frame.
+ */
 export function packReleaseTag(manifest: Pick<StyleManifest, 'id' | 'version'>): string {
   return `pack-${manifest.id}-v${manifest.version}`;
+}
+
+/**
+ * The release that hosts one pack file. Per-statue packs keep each statue's frames in
+ * `pack-<id>-v<version>-<statue id>`, so every release stays under GitHub's asset limit.
+ */
+export function releaseTagForPath(
+  manifest: Pick<StyleManifest, 'id' | 'version' | 'releaseLayout'>,
+  path: string,
+): string {
+  const main = packReleaseTag(manifest);
+  if (manifest.releaseLayout !== 'per-statue') return main;
+  const [top, statueId, ...rest] = path.split('/');
+  return top === 'statues' && statueId && rest.length > 0 ? `${main}-${statueId}` : main;
 }
 
 /** The release asset name for a pack-relative path. */
@@ -43,15 +60,17 @@ export interface ReleaseAsset {
   /** Path relative to the pack root. */
   readonly path: string;
   readonly assetName: string;
+  /** The release this asset belongs to (see releaseTagForPath). */
+  readonly tag: string;
 }
 
-/**
- * Maps every file of a pack to its release asset, after checking that the manifest
- * and every frame it references are present.
- */
 /** GitHub's limit on assets per release. */
 export const MAX_RELEASE_ASSETS = 1000;
 
+/**
+ * Maps every file of a pack to its release asset, after checking that the manifest
+ * and every frame it references are present and that no release is over the limit.
+ */
 export function planReleaseAssets(
   manifest: StyleManifest,
   files: readonly string[],
@@ -63,11 +82,20 @@ export function planReleaseAssets(
       `Pack "${manifest.id}" is missing ${missing.length} file(s) its manifest needs, e.g. "${missing[0]}". Render the pack first.`,
     );
   }
-  if (present.size > MAX_RELEASE_ASSETS) {
-    throw new ManifestError(
-      `Pack "${manifest.id}" has ${present.size} files, but a GitHub release holds at most ` +
-        `${MAX_RELEASE_ASSETS}. Split it across releases or package frames into archives.`,
-    );
+  const assets = [...present].sort().map((path) => ({
+    path,
+    assetName: releaseAssetName(path),
+    tag: releaseTagForPath(manifest, path),
+  }));
+  const perTag = new Map<string, number>();
+  for (const { tag } of assets) perTag.set(tag, (perTag.get(tag) ?? 0) + 1);
+  for (const [tag, count] of perTag) {
+    if (count > MAX_RELEASE_ASSETS) {
+      throw new ManifestError(
+        `Release ${tag} of pack "${manifest.id}" would have ${count} files, but a GitHub release ` +
+          `holds at most ${MAX_RELEASE_ASSETS}. Set "releaseLayout": "per-statue" in the manifest.`,
+      );
+    }
   }
-  return [...present].sort().map((path) => ({ path, assetName: releaseAssetName(path) }));
+  return assets;
 }

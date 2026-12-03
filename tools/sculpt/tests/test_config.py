@@ -1,6 +1,8 @@
+import io
 import json
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -52,6 +54,87 @@ class LoadFamilyTest(unittest.TestCase):
             with mock.patch.object(config, "FAMILIES_DIR", Path(directory)):
                 with self.assertRaisesRegex(config.ConfigError, "no recorded license"):
                     config.load_family("unlicensed")
+
+    def _load_variant(self, name: str, change) -> config.Family:
+        data = json.loads((config.FAMILIES_DIR / "bust-forward.json").read_text(encoding="utf-8"))
+        change(data)
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, f"{name}.json").write_text(json.dumps(data), encoding="utf-8")
+            with mock.patch.object(config, "FAMILIES_DIR", Path(directory)):
+                return config.load_family(name)
+
+    def test_reads_crop_upright_styles_and_release_layout(self) -> None:
+        family = config.load_family("bust-forward")
+        self.assertEqual(family.release_layout, "per-statue")
+        zeus = next(statue for statue in family.statues if statue.id == "zeus-01")
+        self.assertEqual((zeus.keep_top, zeus.keep_half_width), (0.3, 0.13))
+        self.assertEqual(zeus.from_year, 2027)
+        self.assertEqual(zeus.styles, ("sprinter",))
+        laocoon = family.statues[0]
+        self.assertEqual(
+            (laocoon.keep_top, laocoon.upright_degrees, laocoon.from_year), (1, 0, None)
+        )
+
+    def test_rejects_a_crop_outside_zero_to_one(self) -> None:
+        def crop_everything(data: dict) -> None:
+            data["statues"][0]["keepTop"] = 0
+
+        with self.assertRaisesRegex(config.ConfigError, "keepTop"):
+            self._load_variant("crop", crop_everything)
+
+    def test_rejects_a_side_crop_above_one(self) -> None:
+        def widen(data: dict) -> None:
+            data["statues"][0]["keepHalfWidth"] = 1.5
+
+        with self.assertRaisesRegex(config.ConfigError, "keepHalfWidth"):
+            self._load_variant("wide", widen)
+
+    def test_rejects_an_unsupported_mesh_format(self) -> None:
+        def use_blend(data: dict) -> None:
+            data["statues"][0]["source"]["file"] = "laocoon-01/scan.blend"
+
+        with self.assertRaisesRegex(config.ConfigError, "must be one of"):
+            self._load_variant("blend", use_blend)
+
+    def test_rejects_duplicate_statue_ids(self) -> None:
+        def duplicate(data: dict) -> None:
+            data["statues"].append(data["statues"][0])
+
+        with self.assertRaisesRegex(config.ConfigError, "more than once"):
+            self._load_variant("duplicate", duplicate)
+
+    def test_rejects_an_unknown_release_layout(self) -> None:
+        def per_theme(data: dict) -> None:
+            data["pack"]["releaseLayout"] = "per-theme"
+
+        with self.assertRaisesRegex(config.ConfigError, "releaseLayout"):
+            self._load_variant("layout", per_theme)
+
+
+class SourceTest(unittest.TestCase):
+    def test_unpacks_the_mesh_from_nested_archives(self) -> None:
+        inner = io.BytesIO()
+        with zipfile.ZipFile(inner, "w") as archive:
+            archive.writestr("bust.obj", "v 0 0 0\n")
+        with tempfile.TemporaryDirectory() as directory:
+            outer = Path(directory, "bust", "download.zip")
+            outer.parent.mkdir()
+            with zipfile.ZipFile(outer, "w") as archive:
+                archive.writestr("source/inner.zip", inner.getvalue())
+            with mock.patch.object(config, "SOURCES_DIR", Path(directory)):
+                source = config.Source(
+                    file="bust/download.zip",
+                    url="https://example.com",
+                    sha256="0" * 64,
+                    extract=("source/inner.zip", "bust.obj"),
+                )
+                mesh = source.mesh_path()
+                self.assertEqual(mesh, Path(directory, "bust", "extracted", "bust.obj"))
+                self.assertEqual(mesh.read_text(), "v 0 0 0\n")
+
+    def test_a_plain_source_is_its_own_mesh(self) -> None:
+        source = config.Source(file="a/b.glb", url="https://example.com", sha256="0" * 64)
+        self.assertEqual(source.mesh_path(), config.SOURCES_DIR / "a" / "b.glb")
 
 
 if __name__ == "__main__":

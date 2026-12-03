@@ -120,7 +120,7 @@ Each month's image reveals the new stage over last month's, chips fly according 
 
 ## FAQ
 
-**How is my statue chosen?** From how you contribute between January and March: steady (most days), sprinter (in bursts), weekender (mostly weekends) or quiet. Each statue in a pack suits some of those styles, and among the ones that suit you the pick is fixed by your username and the year, so it never changes mid-year. Until about April every statue in a family shows the same rough-out, so the reveal stays a surprise. To pick one yourself, set the Action's `statue` input or add `?statue=<id>` to the hosted URL (ids are on the [credits page](https://github-carved.jamie-798.workers.dev/credits/)).
+**How is my statue chosen?** From how you contribute between January and March: steady (most days), sprinter (in bursts), weekender (mostly weekends) or quiet. Each statue in a pack suits some of those styles, and among the ones that suit you the pick is fixed by your username and the year, so it never changes mid-year. Until about April every statue in a family shows the same rough-out, so the reveal stays a surprise. New statues join the automatic choice from the following year, so your statue never changes before its reveal. To pick one yourself, set the Action's `statue` input or add `?statue=<id>` to the hosted URL (ids are on the [credits page](https://github-carved.jamie-798.workers.dev/credits/)).
 
 **My image hasn't updated.** GitHub serves README images through its camo proxy, which caches them for a while. The statue itself only changes once a day, so give it time.
 

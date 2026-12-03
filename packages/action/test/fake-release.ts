@@ -1,7 +1,7 @@
 import {
   allFramePaths,
-  packReleaseTag,
   releaseAssetName,
+  releaseTagForPath,
   type StyleManifest,
 } from '@carved/style-packs';
 
@@ -27,24 +27,29 @@ export function fakeRelease(
   options: { published?: boolean; withoutAssets?: readonly string[] } = {},
 ): FakeRelease {
   const published = options.published ?? true;
-  const tag = packReleaseTag(manifest);
-  const downloadPrefix = `https://github.com/${RELEASE_REPOSITORY}/releases/download/${tag}/`;
+  const paths = allFramePaths(manifest);
+  const tags = new Set(paths.map((path) => releaseTagForPath(manifest, path)));
   const assets = new Map(
-    allFramePaths(manifest)
+    paths
       .filter((path) => !(options.withoutAssets ?? []).includes(path))
-      .map((path) => [releaseAssetName(path), fakeFrame(path)]),
+      .map((path) => [
+        `https://github.com/${RELEASE_REPOSITORY}/releases/download/${releaseTagForPath(manifest, path)}/${releaseAssetName(path)}`,
+        fakeFrame(path),
+      ]),
   );
+  const tagApiPrefix = `https://api.github.com/repos/${RELEASE_REPOSITORY}/releases/tags/`;
   const requests: string[] = [];
   const fetch: DownloadFetch = (url) => {
     requests.push(url);
-    if (url === `https://api.github.com/repos/${RELEASE_REPOSITORY}/releases/tags/${tag}`) {
+    if (url.startsWith(tagApiPrefix)) {
+      const tag = url.slice(tagApiPrefix.length);
       return Promise.resolve(
-        published ? Response.json({ tag_name: tag }) : new Response(null, { status: 404 }),
+        published && tags.has(tag)
+          ? Response.json({ tag_name: tag })
+          : new Response(null, { status: 404 }),
       );
     }
-    const asset = url.startsWith(downloadPrefix)
-      ? assets.get(url.slice(downloadPrefix.length))
-      : undefined;
+    const asset = assets.get(url);
     return Promise.resolve(
       published && asset ? new Response(asset) : new Response('Not Found', { status: 404 }),
     );

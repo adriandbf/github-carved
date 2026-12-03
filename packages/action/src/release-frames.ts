@@ -3,8 +3,8 @@ import { dirname, join } from 'node:path';
 
 import {
   ManifestError,
-  packReleaseTag,
   releaseAssetName,
+  releaseTagForPath,
   type PackFileLoader,
   type StyleManifest,
 } from '@carved/style-packs';
@@ -57,11 +57,10 @@ export async function loadReleaseFrames(
   for (const path of unique) {
     if (!(await isCached(join(root, path)))) missing.push(path);
   }
+  const tags = [...new Set(missing.map((path) => releaseTagForPath(manifest, path)))];
   log(
     `Style pack ${manifest.id}@${manifest.version}: ${unique.length - missing.length} of ${unique.length} frame(s) cached` +
-      (missing.length > 0
-        ? `, downloading ${missing.length} from ${packReleaseTag(manifest)}.`
-        : '.'),
+      (missing.length > 0 ? `, downloading ${missing.length} from ${tags.join(', ')}.` : '.'),
   );
   // Settle every download before reporting, so none is still writing when the run fails.
   const results = await Promise.allSettled(
@@ -91,7 +90,7 @@ async function isCached(file: string): Promise<boolean> {
 }
 
 export function releaseAssetUrl(repository: string, manifest: StyleManifest, path: string): string {
-  return `https://github.com/${repository}/releases/download/${packReleaseTag(manifest)}/${releaseAssetName(path)}`;
+  return `https://github.com/${repository}/releases/download/${releaseTagForPath(manifest, path)}/${releaseAssetName(path)}`;
 }
 
 async function download(
@@ -162,7 +161,7 @@ async function missingAssetMessage(
   path: string,
   source: ReleaseFrameSource,
 ): Promise<string> {
-  const tag = packReleaseTag(manifest);
+  const tag = releaseTagForPath(manifest, path);
   const pack = `${manifest.id}@${manifest.version}`;
   let status: number | null = null;
   try {

@@ -119,6 +119,48 @@ describe('chooseStatue', () => {
     ).toBe('orator-03');
   });
 
+  describe('statues added for a later year', () => {
+    const grown = [
+      { id: 'stoic-01' },
+      { id: 'poet-02', styles: ['steady'] as const, fromYear: 2027 },
+      { id: 'orator-03', fromYear: 2027 },
+    ];
+    const usernames = Array.from({ length: 40 }, (_, index) => `user-${index}`);
+
+    it("don't change anyone's statue before that year", async () => {
+      for (const username of usernames) {
+        const chosen = await chooseStatue({
+          username,
+          year: 2026,
+          statues: grown,
+          style: 'steady',
+        });
+        expect(chosen.id).toBe('stoic-01');
+      }
+    });
+
+    it('join the choice from that year', async () => {
+      const chosen = await chooseStatue({
+        username: 'adrian',
+        year: 2027,
+        statues: grown,
+        style: 'steady',
+      });
+      expect(chosen.id).toBe('poet-02');
+    });
+
+    it('can still be chosen by id before that year', async () => {
+      const chosen = await chooseStatue({
+        username: 'adrian',
+        year: 2026,
+        statues: grown,
+        style: 'steady',
+        requested: 'orator-03',
+      });
+      expect(chosen.id).toBe('orator-03');
+    });
+  });
+
   it('rejects an unknown statue with the ones available', async () => {
     await expect(
       chooseStatue({

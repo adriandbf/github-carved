@@ -7,6 +7,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
@@ -108,33 +109,95 @@ def _use_gpu_if_available(scene: bpy.types.Scene) -> None:
     log.info("No GPU found; rendering on the CPU")
 
 
+def _import_mesh_file(path: Path) -> None:
+    suffix = path.suffix.lower()
+    if suffix in (".glb", ".gltf"):
+        bpy.ops.import_scene.gltf(filepath=str(path))
+    elif suffix == ".stl":
+        bpy.ops.wm.stl_import(filepath=str(path))
+    elif suffix == ".obj":
+        bpy.ops.wm.obj_import(filepath=str(path))
+    else:
+        raise RuntimeError(f"Can't import {path}: unsupported mesh format")
+
+
+#: The top of a statue (this fraction of its height) that locates the head's vertical axis.
+HEAD_FRACTION = 0.06
+#: How close to a cut plane (as a fraction of the height) a vertex counts as on the cut.
+CUT_TOLERANCE = 1e-5
+
+
+def _crop(bm: bmesh.types.BMesh, keep_top: float, keep_half_width: float) -> None:
+    """Crops a statue to a bust and caps the cuts, so it stays a closed surface for the
+    distance field. Keeps the top `keep_top` of the height and,
+    if `keep_half_width` < 1, a square column around the head that far from its axis
+    (as a fraction of the height), which trims outstretched arms."""
+    low = min(v.co.z for v in bm.verts)
+    high = max(v.co.z for v in bm.verts)
+    height = high - low
+    # The median ignores a raised hand that reaches the height of the head.
+    head = np.array([v.co[:2] for v in bm.verts if v.co.z > high - HEAD_FRACTION * height])
+    axis_x, axis_y = np.median(head, axis=0)
+    half = keep_half_width * height
+    planes = [((0, 0, high - keep_top * height), (0, 0, -1))]
+    if keep_half_width < 1:
+        planes += [
+            ((axis_x - half, 0, 0), (-1, 0, 0)),
+            ((axis_x + half, 0, 0), (1, 0, 0)),
+            ((0, axis_y - half, 0), (0, -1, 0)),
+            ((0, axis_y + half, 0), (0, 1, 0)),
+        ]
+    for point, outward in planes:
+        geometry = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(
+            bm, geom=geometry, plane_co=point, plane_no=outward, clear_outer=True
+        )
+    # Cap only the cuts: filling the scan's own holes this way makes large flat fans.
+    tolerance = CUT_TOLERANCE * height
+
+    def on_a_cut(co: Vector) -> bool:
+        return any(
+            abs((co - Vector(point)).dot(Vector(normal))) < tolerance for point, normal in planes
+        )
+
+    cut_edges = [
+        edge
+        for edge in bm.edges
+        if edge.is_boundary and all(on_a_cut(vertex.co) for vertex in edge.verts)
+    ]
+    bmesh.ops.holes_fill(bm, edges=cut_edges, sides=0)
+
+
 def import_bust(statue: Statue) -> tuple[np.ndarray, np.ndarray]:
-    """Imports a scan and normalizes it: chosen front facing the camera, fixed height,
-    centred on the origin, standing on z = 0. Returns (vertices, triangles)."""
+    """Imports a scan and normalizes it: stood upright and cropped if configured, chosen
+    front facing the camera, fixed height, centred on the origin, standing on z = 0.
+    Returns (vertices, triangles)."""
     before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(statue.source.path))
+    _import_mesh_file(statue.source.mesh_path())
     meshes = [o for o in set(bpy.data.objects) - before if o.type == "MESH"]
     if not meshes:
         raise RuntimeError(f"{statue.source.path} contains no mesh")
-    points, triangles = [], []
-    offset = 0
+    bm = bmesh.new()
     for obj in meshes:
-        mesh = obj.data
-        mesh.calc_loop_triangles()
-        coords = np.empty(len(mesh.vertices) * 3, np.float32)
-        mesh.vertices.foreach_get("co", coords)
-        coords = coords.reshape(-1, 3) @ np.array(obj.matrix_world.to_3x3()).T + np.array(
-            obj.matrix_world.translation
-        )
-        tris = np.empty(len(mesh.loop_triangles) * 3, np.int64)
-        mesh.loop_triangles.foreach_get("vertices", tris)
-        points.append(coords)
-        triangles.append(tris.reshape(-1, 3) + offset)
-        offset += len(coords)
+        part = obj.data.copy()
+        part.transform(obj.matrix_world)
+        bm.from_mesh(part)
+        bpy.data.meshes.remove(part)
     for obj in set(bpy.data.objects) - before:
         bpy.data.objects.remove(obj, do_unlink=True)
 
-    vertices = np.concatenate(points).astype(np.float64)
+    if statue.upright_degrees:
+        bmesh.ops.rotate(
+            bm, verts=bm.verts, matrix=Matrix.Rotation(math.radians(statue.upright_degrees), 3, "X")
+        )
+    if statue.keep_top < 1 or statue.keep_half_width < 1:
+        _crop(bm, statue.keep_top, statue.keep_half_width)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    vertices = np.array([v.co[:] for v in bm.verts], np.float64)
+    bm.verts.index_update()
+    triangles = np.array([[v.index for v in face.verts] for face in bm.faces], np.int64)
+    bm.free()
+
     view = math.radians(statue.present_yaw_degrees)
     turn = FRONT_ANGLE_RADIANS - math.atan2(math.cos(view), math.sin(view))
     rotation = np.array(Matrix.Rotation(turn, 3, "Z"))
@@ -142,10 +205,8 @@ def import_bust(statue: Statue) -> tuple[np.ndarray, np.ndarray]:
     low, high = vertices.min(axis=0), vertices.max(axis=0)
     scale = TARGET_HEIGHT / (high[2] - low[2])
     vertices = (vertices - [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2]]) * scale
-    log.info(
-        "%s: %d triangles, normalized by %.4f", statue.id, sum(len(t) for t in triangles), scale
-    )
-    return vertices.astype(np.float32), np.concatenate(triangles).astype(np.uint32)
+    log.info("%s: %d triangles, normalized by %.4f", statue.id, len(triangles), scale)
+    return vertices.astype(np.float32), triangles.astype(np.uint32)
 
 
 def mesh_object(
