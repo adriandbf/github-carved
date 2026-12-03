@@ -159,6 +159,7 @@ function loadHistory(
     allowFetch: () => allowFetch(request, deps.limiter),
     fetchFromGitHub: async () =>
       fetchContributionHistory({ login, year, token: await deps.getToken(), fetch: deps.fetch }),
+    logError: deps.logError,
   });
 }
 
