@@ -1,5 +1,4 @@
 import {
-  assignStatue,
   computeWrappedStats,
   endOfYear,
   minDate,
@@ -14,7 +13,7 @@ import {
   type StyleManifest,
 } from '@carved/style-packs';
 
-import { primaryFamily, type CarvingPlanRequest, type CarvingSummary } from './carving';
+import { primaryFamily, statueFor, type CarvingPlanRequest, type CarvingSummary } from './carving';
 import { formatCount, monthName, plural, shortDate, weekdayName } from './format';
 import type { ThemeName } from './style';
 import { renderWrappedSvg, type StatCard } from './wrapped-svg';
@@ -78,7 +77,7 @@ export async function planWrapped(request: CarvingPlanRequest): Promise<WrappedR
     rules,
   });
   const family = primaryFamily(manifest);
-  const statue = await assignStatue(history.login, year, family.statues);
+  const statue = await statueFor(request, family);
   const stages = keyStages(manifest);
   const themes = request.theme === 'auto' ? THEMES_FOR_AUTO : [request.theme];
 

@@ -11,6 +11,7 @@ const baseOptions: CarvedSvgOptions = {
   caption: '2026 · 42% carved · The <Sphere>',
   title: "Adrian's statue",
   overlaySeed: 'adrian:2026-11',
+  overlayIntensity: 0.5,
 };
 
 describe('encodeBase64', () => {
@@ -95,5 +96,23 @@ describe('renderCarvedSvg without an overlay', () => {
     const svg = renderCarvedSvg({ ...baseOptions, overlaySeed: null });
     expect(svg).not.toContain('class="chip');
     expect(svg).not.toContain('class="strike');
+  });
+});
+
+describe('chisel overlay intensity', () => {
+  const count = (svg: string, kind: string) =>
+    svg.match(new RegExp(`class="${kind} `, 'g'))?.length ?? 0;
+
+  it('scales chips and strikes with recent effort', () => {
+    const quiet = renderCarvedSvg({ ...baseOptions, overlayIntensity: 0 });
+    const busy = renderCarvedSvg({ ...baseOptions, overlayIntensity: 1 });
+    expect([count(quiet, 'chip'), count(quiet, 'strike')]).toEqual([4, 1]);
+    expect([count(busy, 'chip'), count(busy, 'strike')]).toEqual([28, 8]);
+  });
+
+  it('clamps out-of-range intensity', () => {
+    expect(renderCarvedSvg({ ...baseOptions, overlayIntensity: 7 })).toBe(
+      renderCarvedSvg({ ...baseOptions, overlayIntensity: 1 }),
+    );
   });
 });

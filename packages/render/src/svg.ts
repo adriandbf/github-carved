@@ -29,14 +29,16 @@ export interface CarvedSvgOptions {
   readonly title: string;
   /** Seeds the chip and chisel overlay, e.g. username + month. Null for no overlay. */
   readonly overlaySeed: string | null;
+  /** 0–1: from a few chips and one strike (a quiet month) to a shower of them. */
+  readonly overlayIntensity: number;
 }
 
 const CAPTION_HEIGHT = 36;
 const CAPTION_FONT_SIZE = 14;
 const REVEAL_DELAY_S = 0.6;
 const REVEAL_DURATION_S = 1.4;
-const CHIP_COUNT = 18;
-const STRIKE_COUNT = 5;
+const CHIPS = { min: 4, max: 28 };
+const STRIKES = { min: 1, max: 8 };
 /** Chips spawn in the middle of the frame, where the statue is. */
 const SPAWN_AREA = { left: 0.3, right: 0.7, top: 0.2, bottom: 0.75 };
 
@@ -52,7 +54,7 @@ export function renderCarvedSvg(options: CarvedSvgOptions): string {
   const overlay =
     options.overlaySeed === null
       ? { css: '', elements: '' }
-      : buildOverlay(width, height, options.overlaySeed);
+      : buildOverlay(width, height, options.overlaySeed, options.overlayIntensity);
 
   const layers = frames.map((themed) => {
     const colors = THEME_COLORS[themed.theme];
@@ -103,6 +105,7 @@ function buildOverlay(
   width: number,
   height: number,
   overlaySeed: string,
+  intensity: number,
 ): {
   css: string;
   elements: string;
@@ -112,7 +115,10 @@ function buildOverlay(
   const css: string[] = [];
   const elements: string[] = [];
 
-  for (let index = 0; index < STRIKE_COUNT; index++) {
+  const level = Math.min(1, Math.max(0, intensity));
+  const strikes = Math.round(STRIKES.min + (STRIKES.max - STRIKES.min) * level);
+  const chips = Math.round(CHIPS.min + (CHIPS.max - CHIPS.min) * level);
+  for (let index = 0; index < strikes; index++) {
     const x = between(SPAWN_AREA.left, SPAWN_AREA.right) * width;
     const y = between(SPAWN_AREA.top, SPAWN_AREA.bottom) * height;
     const angle = between(0, Math.PI);
@@ -127,7 +133,7 @@ function buildOverlay(
   }
   css.push('@keyframes carved-strike{0%{opacity:0}20%{opacity:.9}100%{opacity:0}}');
 
-  for (let index = 0; index < CHIP_COUNT; index++) {
+  for (let index = 0; index < chips; index++) {
     const x = between(SPAWN_AREA.left, SPAWN_AREA.right) * width;
     const y = between(SPAWN_AREA.top, SPAWN_AREA.bottom) * height;
     const size = between(2, 5);
