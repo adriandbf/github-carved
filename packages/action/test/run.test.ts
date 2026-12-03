@@ -188,7 +188,9 @@ describe('run', () => {
       const release = fakeRelease(await photorealManifest(), { published: false });
       await expect(
         run(config('a.svg', PHOTOREAL), deps({ packsDir: packs }, release.fetch)),
-      ).rejects.toThrow(/pack-photoreal-marble-v\d+\.\d+\.\d+ .* doesn't exist.*geo-placeholder/);
+      ).rejects.toThrow(
+        /pack-photoreal-marble-v\d+\.\d+\.\d+(-[a-z0-9-]+)? .* doesn't exist.*geo-placeholder/,
+      );
     } finally {
       await rm(packs, { recursive: true, force: true });
     }
