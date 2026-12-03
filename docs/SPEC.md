@@ -142,11 +142,12 @@ Everything visual lives in a **style pack**, so new art styles (low-poly, sketch
 - The `geo-placeholder` pack is small (about 0.7 MB of PNGs), so it is committed under `packs/` and ships inside the Action checkout with no download. Large packs such as photoreal marble use release assets as described below.
 - Every statue carries its credit and license. A build step generates `CREDITS.md` from the manifests.
 - Assets are hosted outside the Action bundle: on GitHub Release assets for the Action and in R2 for the hosted endpoint. The Action downloads only the frame it needs.
-- **Release assets:** each pack version has its own release, tagged `pack-<id>-v<version>` (for example `pack-photoreal-marble-v1.0.0`), created with `--latest=false` so it never shadows an Action release. Its assets are every file of the pack, including the manifest. (Packs from 2.0.0 have no JPEG fallbacks, and the release script refuses packs over GitHub's 1,000-asset limit.) Release assets are a flat list, so a pack-relative path becomes an asset name by joining its segments with `__`: `statues/laocoon-01/light/35-rough.webp` → `statues__laocoon-01__light__35-rough.webp`. Segments may use only letters, digits, `.`, `_` and `-`, may not contain `__`, and may not start or end with `_`, so every `__` is a separator and the mapping is reversible. `pnpm release-pack <pack>` (in `packages/style-packs`) checks the manifest's frames are all present and uploads them with the GitHub CLI; `--dry-run` prints the mapping. Pack versions are immutable: changed frames need a new manifest version, and so a new release.
+- **Release assets:** each pack version has its own release, tagged `pack-<id>-v<version>` (for example `pack-photoreal-marble-v1.0.0`), created with `--latest=false` so it never shadows an Action release. Its assets are every file of the pack, including the manifest. (Packs from 2.0.0 have no JPEG fallbacks.) A release holds at most 1,000 assets, so a manifest can set `"releaseLayout": "per-statue"`: each statue's frames (under `statues/<id>/`) then go to their own release, `pack-<id>-v<version>-<statue id>`, and the manifest and shared frames stay in the main one. The Action works out the release from each frame's path; the release script refuses any release over the limit. Release assets are a flat list, so a pack-relative path becomes an asset name by joining its segments with `__`: `statues/laocoon-01/light/35-rough.webp` → `statues__laocoon-01__light__35-rough.webp`. Segments may use only letters, digits, `.`, `_` and `-`, may not contain `__`, and may not start or end with `_`, so every `__` is a separator and the mapping is reversible. `pnpm release-pack <pack>` (in `packages/style-packs`) checks the manifest's frames are all present and uploads them with the GitHub CLI; `--dry-run` prints the mapping. Pack versions are immutable: changed frames need a new manifest version, and so a new release.
 
 ### Blender pipeline (`tools/sculpt`)
 
 1. **Source models:** classical busts from open-access 3D scans (Scan The World, Smithsonian Open Access, museum CC0 collections). Check each license and record it in the manifest.
+   Scans that need a sign-in to download (Sketchfab, MyMiniFactory) are marked `"manual": true`: `fetch_sources.py` checks the saved file's checksum and says where to download it if it's missing. Archives are unpacked through `"extract"` (nested archives allowed). Full statues are cropped to busts with `"keepTop"` (the top fraction of the height) and `"keepHalfWidth"` (a square column around the head's axis, to trim outstretched arms); the cuts are capped so the mesh stays closed for the distance field.
 2. **Normalize:** scale, centre and orient every bust in a family to the same block dimensions and camera framing.
 3. **Shared rough-out:** build the family envelope (the union of all its busts, slightly inflated and smoothed). Shared stages carve from the block down to this envelope.
 4. **Carve order:** voxelize or chunk the block. Give each chunk a removal time based on its distance from the target surface (outside first), with noise so the cuts look hand-chiseled. Reaching the surface last gives rough → detail.
@@ -310,10 +311,17 @@ Six phases, in order. Each one ends with a working, tested state. The placeholde
 
 ### Phase 4 — Photoreal pack
 
-- [ ] `tools/sculpt` pipeline reproduces one family (2–3 busts) from source models with one command — pipeline done and reproducible; the family has 1 bust (Laocoön) so far, more scans pending
+- [x] `tools/sculpt` pipeline reproduces one family from source models with one command (photoreal-marble 3.0.0: six busts, see below)
 - [x] Frames meet the size budget; manifest validates; `CREDITS.md` generated
 - [x] Adrian signs off on the look of every stage and finish level (signed off 2026-12-01 for the Laocoön; pack released as photoreal-marble 1.0.0)
 - [ ] Action renders `photoreal-marble` from the pack's release assets — download and caching built and tested with mocked releases; the `pack-photoreal-marble-v1.0.0` release and the R2 upload still need to be run
+
+### Pack 3.0.0 — more busts (2026-12-03)
+
+- photoreal-marble 3.0.0 adds five busts to Laocoön: Head of David (SMK), George Washington (Smithsonian NPG), and three busts cropped from SMK's full Greek statues: Venus de Milo, Zeus of the Artemision and Apollo Belvedere. All are CC0 or public domain.
+- Statues carry contributor styles (Laocoön and Zeus: sprinter; Washington: steady; Venus: steady and quiet; David and Apollo: weekender).
+- The new busts have `fromYear: 2027`: a statue is assigned automatically only from that year, so adding statues in December doesn't change anyone's 2026 statue before the reveal. Anyone can still pick one by id.
+- The pack is released per statue, so no release goes over the 1,000-asset limit.
 
 ### Phase 5 — Wrapped
 
