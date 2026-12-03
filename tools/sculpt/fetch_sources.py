@@ -1,5 +1,8 @@
 """Downloads a family's source scans into tools/sculpt/sources and verifies their checksums.
 
+Sources marked "manual" need a sign-in to download; for those it only checks the file
+you saved and says where to get it if it's missing.
+
 Usage: python3 -I tools/sculpt/fetch_sources.py bust-forward
 """
 
@@ -51,13 +54,29 @@ def main(argv: list[str]) -> int:
     if len(argv) != 1:
         log.error("Usage: fetch_sources.py <family-id>")
         return 2
+    missing = 0
     for statue in load_family(argv[0]).statues:
         source = statue.source
         if source.path.is_file() and sha256_of(source.path) == source.sha256:
             log.info("%s: already present", statue.id)
             continue
+        if source.manual:
+            # These sites need a sign-in, so the file can't be fetched here.
+            state = "has the wrong checksum" if source.path.is_file() else "is missing"
+            log.error(
+                "%s: %s %s. Download it from %s (signed in) and save it as %s",
+                statue.id,
+                source.path.name,
+                state,
+                source.url,
+                source.path,
+            )
+            missing += 1
+            continue
         log.info("%s: downloading %s", statue.id, source.url)
         fetch(source.url, source.path, source.sha256)
+    if missing:
+        return 1
     return 0
 
 

@@ -83,6 +83,7 @@ def write_manifest(family: Family, out_dir: Path) -> None:
         "themes": list(family.themes),
         "angles": list(family.angles),
         "finishFrom": family.finish_from,
+        "releaseLayout": family.release_layout,
         "families": [
             {
                 "id": family.id,
@@ -95,6 +96,8 @@ def write_manifest(family: Family, out_dir: Path) -> None:
                         "frames": statue_frames[statue.id],
                         "finishes": list(FINISHES),
                         "credit": statue.credit,
+                        **({"styles": list(statue.styles)} if statue.styles else {}),
+                        **({"fromYear": statue.from_year} if statue.from_year else {}),
                     }
                     for statue in family.statues
                 ],
