@@ -39,42 +39,30 @@ Your full Wrapped page lives at `https://github-carved.jamie-798.workers.dev/wra
 
 ### GitHub Action
 
-Add `.github/workflows/carved.yml` to your profile repository (`<you>/<you>`):
+The fastest way: preview your statue on the [demo site](https://github-carved.jamie-798.workers.dev) and click **Add the workflow**, which opens GitHub with everything filled in. Or add `.github/workflows/carved.yml` to your profile repository (`<you>/<you>`) yourself:
 
 ```yaml
 name: GitHub Carved
 on:
   schedule:
-    - cron: '17 6 * * *' # daily; cheap and keeps the repo active
+    - cron: '17 6 * * *' # daily
   workflow_dispatch:
+  push:
+    paths: [.github/workflows/carved.yml] # also runs once, right after you add this file
 permissions:
   contents: write
 jobs:
   carve:
     runs-on: ubuntu-latest
     steps:
-      # Keeps the downloaded marble frames between runs; safe to drop if you use geo-placeholder.
-      - uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/carved-packs
-          key: carved-photoreal-marble@1.0.0-${{ github.run_id }}
-          restore-keys: carved-photoreal-marble@1.0.0-
       - uses: adriandbf/github-carved@v1
         with:
-          github_user_name: ${{ github.repository_owner }}
-          style_pack: photoreal-marble
-          outputs: |
-            dist/carved-light.svg
-            dist/carved-dark.svg?theme=dark
-      - uses: crazy-max/ghaction-github-pages@v4
-        with:
-          target_branch: output
-          build_dir: dist
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          update_readme: true
 ```
 
-Then embed it:
+That's all: the first run starts as soon as the file is committed, publishes your statue (light and dark) to an `output` branch, and adds a "My year, carved" section to your README. Later runs replace that section in place, and only commit when the image changes.
+
+To place the image yourself, drop `update_readme` and embed:
 
 ```html
 <picture>
@@ -89,13 +77,13 @@ Then embed it:
 </picture>
 ```
 
-In December the image becomes your Wrapped: from Dec 15 it steps through the year's carving with your stats (contributions, longest streak, busiest month, top language). For a share image and a video of the whole carve too, add outputs and install ffmpeg first:
+In December the image becomes your Wrapped: from Dec 15 it steps through the year's carving with your stats (contributions, longest streak, busiest month, top language). For a share image and a video of the whole carve too, add outputs and install ffmpeg first (GitHub's runners don't include it):
 
 ```yaml
 - run: sudo apt-get update && sudo apt-get install -y ffmpeg
 - uses: adriandbf/github-carved@v1
   with:
-    github_user_name: ${{ github.repository_owner }}
+    update_readme: true
     outputs: |
       dist/carved-light.svg
       dist/carved-dark.svg?theme=dark
@@ -106,12 +94,15 @@ In December the image becomes your Wrapped: from Dec 15 it steps through the yea
 
 | Input              | Default                                                    | Purpose                                                                                                                                                                                                           |
 | ------------------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `github_user_name` | required                                                   | Whose contributions to read                                                                                                                                                                                       |
-| `github_token`     | `${{ github.token }}`                                      | A personal access token here enables private contribution counts                                                                                                                                                  |
+| `github_user_name` | the repository owner                                       | Whose contributions to read                                                                                                                                                                                       |
+| `github_token`     | `${{ github.token }}`                                      | Reads contributions; a personal access token here enables private contribution counts                                                                                                                             |
 | `outputs`          | `dist/carved-light.svg`, `dist/carved-dark.svg?theme=dark` | One path per line. `.svg` takes `?theme=light\|dark\|auto` and `?mode=monthly\|wrapped\|auto`; `.png` (share image), `.gif` and `.mp4` (reveal) are Wrapped extras that take `?theme=light\|dark` and need ffmpeg |
+| `push_to_branch`   | `output`                                                   | Branch the outputs are published to (paths relative to their common folder, so `dist/x.svg` becomes `x.svg`); empty to only write files                                                                           |
+| `update_readme`    | `false`                                                    | Keep a "My year, carved" section in the README up to date, between `<!-- github-carved:start -->` and `<!-- github-carved:end -->`                                                                                |
+| `push_token`       | `${{ github.token }}`                                      | Token for publishing and README updates; needs contents write access                                                                                                                                              |
 | `mode`             | `auto`                                                     | `auto` switches to the year-end reveal from December 15                                                                                                                                                           |
 | `year`             | current year                                               | Render a past year                                                                                                                                                                                                |
-| `style_pack`       | `geo-placeholder`                                          | `geo-placeholder` (bundled) or `photoreal-marble` (frames downloaded from a release)                                                                                                                              |
+| `style_pack`       | `photoreal-marble`                                         | `photoreal-marble` (frames downloaded from a release) or `geo-placeholder` (bundled)                                                                                                                              |
 | `caption`          | `true`                                                     | Show the year, progress and statue name under the image                                                                                                                                                           |
 
 ## How carving works

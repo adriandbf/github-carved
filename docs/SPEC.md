@@ -206,6 +206,10 @@ Published as `adriandbf/github-carved@v1` on the GitHub Marketplace. It's a Java
 | `style_pack`       | no       | `geo-placeholder`                                          | Which pack to use: `geo-placeholder` (bundled) or `photoreal-marble` (downloaded from its release)                                                  |
 | `caption`          | no       | `true`                                                     | Show the caption strip                                                                                                                              |
 
+### v1.1 setup (2026-12-02)
+
+The Action now publishes its outputs itself (`push_to_branch`, default `output`, through the Git Data API, so no checkout or third-party publishing Action is needed and unchanged images make no commit) and can keep a marked README section up to date (`update_readme`). `github_user_name` defaults to the repository owner and `style_pack` to `photoreal-marble`. The separate cache step is dropped: a run downloads only the few frames it renders. The workflow below is superseded by the ~13-line version in the README, which also runs once when the file is first committed; the demo site opens GitHub's new-file page with it prefilled.
+
 ### Example workflow users copy
 
 ```yaml
