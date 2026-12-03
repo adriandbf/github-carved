@@ -27,7 +27,6 @@ PLINTH_HEIGHT = 0.07
 PLINTH_OVERHANG = 0.12
 MAX_FRAME_BYTES = 150 * 1024
 WEBP_QUALITIES = (88, 80, 72, 64, 56)
-JPEG_QUALITY = 85
 
 #: Background colours match the SVG caption strip in packages/render (sRGB hex).
 THEMES: dict[str, dict[str, str]] = {
@@ -333,7 +332,7 @@ class Studio:
 
 
 def render_frame(scene: bpy.types.Scene, webp_path: Path) -> int:
-    """Renders the scene and saves a WebP within the size budget plus a JPEG fallback."""
+    """Renders the scene and saves it as a WebP within the size budget."""
     webp_path.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.render.render()
     result = bpy.data.images["Render Result"]
@@ -348,7 +347,11 @@ def render_frame(scene: bpy.types.Scene, webp_path: Path) -> int:
             break
     else:
         raise RuntimeError(f"{webp_path} is {size} bytes even at the lowest quality")
-    settings.file_format = "JPEG"
-    settings.quality = JPEG_QUALITY
-    result.save_render(filepath=str(webp_path.with_suffix(".jpg")), scene=scene)
     return size
+
+
+def set_turn(objects: list[bpy.types.Object | None], degrees: float) -> None:
+    """Turns the bust and its leftover stone about the vertical axis; the plinth stays put."""
+    for obj in objects:
+        if obj is not None:
+            obj.rotation_euler = (0.0, 0.0, math.radians(degrees))

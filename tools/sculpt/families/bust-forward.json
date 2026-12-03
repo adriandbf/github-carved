@@ -1,10 +1,12 @@
 {
   "pack": {
     "id": "photoreal-marble",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "stages": 36,
     "frameSize": [600, 600],
-    "themes": ["light", "dark"]
+    "themes": ["light", "dark"],
+    "angles": [-16, -8, 0, 8, 16],
+    "finishFrom": 26
   },
   "family": {
     "id": "bust-forward",
