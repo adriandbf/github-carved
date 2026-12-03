@@ -7,8 +7,9 @@ branding:
 
 inputs:
   github_user_name:
-    description: Whose contributions to read.
-    required: true
+    description: Whose contributions to read. Defaults to the repository owner.
+    required: false
+    default: ${{ github.repository_owner }}
   github_token:
     description: Token for the GitHub API. A personal access token here enables private contribution counts.
     required: false
@@ -31,13 +32,29 @@ inputs:
     required: false
     default: ''
   style_pack:
-    description: Which style pack to use.
+    description: Which style pack to use (photoreal-marble or geo-placeholder).
     required: false
-    default: geo-placeholder
+    default: photoreal-marble
   caption:
     description: Show the caption strip with the year, progress and statue name.
     required: false
     default: 'true'
+  push_token:
+    description: Token used to publish to push_to_branch and update the README. Needs contents write access.
+    required: false
+    default: ${{ github.token }}
+  push_to_branch:
+    description: >-
+      Branch to publish the outputs to (replacing its files), so the README can link to them.
+      Needs `permissions: contents: write`. Set to an empty string to only write the files locally.
+    required: false
+    default: output
+  update_readme:
+    description: >-
+      Keep a "My year, carved" image section in the repository's README up to date, between
+      <!-- github-carved:start --> and <!-- github-carved:end --> markers (added if missing).
+    required: false
+    default: 'false'
 
 runs:
   using: node24

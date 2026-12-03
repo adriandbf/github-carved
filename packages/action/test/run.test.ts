@@ -11,6 +11,7 @@ import { parseInputs } from '../src/inputs';
 import type { DownloadFetch } from '../src/release-frames';
 import type { CommandRunner } from '../src/media';
 import { run, type RunDependencies } from '../src/run';
+import { fakeRepo } from './fake-repo';
 import { fakeFrame, fakeRelease, noNetwork, RELEASE_REPOSITORY } from './fake-release';
 
 const PACKS_DIR = join(import.meta.dirname, '..', '..', '..', 'packs');
@@ -42,6 +43,7 @@ const deps = (
   releases: { repository: RELEASE_REPOSITORY, cacheDir, fetch: download, timeoutMs: 1000 },
   runCommand: fakeFfmpeg().run,
   tempDir: workingDir,
+  repo: null,
   ...overrides,
 });
 
@@ -81,6 +83,8 @@ const config = (
       year: '',
       stylePack,
       caption: true,
+      pushToBranch: '',
+      updateReadme: false,
     },
     2026,
   );
@@ -253,5 +257,36 @@ describe('run', () => {
     const ffmpeg = fakeFfmpeg({ installed: false });
     await run(config('dist/carved.svg'), deps({ runCommand: ffmpeg.run }));
     expect(ffmpeg.calls).toHaveLength(0);
+  });
+
+  it('publishes the outputs to the branch and keeps the README section current', async () => {
+    const repo = fakeRepo({ readme: '# Hi Adrian\n' });
+    const cfg = {
+      ...config('dist/carved-light.svg\ndist/carved-dark.svg?theme=dark'),
+      pushToBranch: 'output',
+      updateReadme: true,
+    };
+    await run(cfg, deps({ repo: repo.api }));
+    const published = repo.branch('output');
+    expect(Object.keys(published ?? {}).sort()).toEqual(['carved-dark.svg', 'carved-light.svg']);
+    expect(published?.['carved-light.svg']).toBe(
+      await readFile(join(workingDir, 'dist/carved-light.svg'), 'utf8'),
+    );
+    expect(repo.readme()).toContain(
+      'srcset="https://raw.githubusercontent.com/adrian/adrian/output/carved-dark.svg"',
+    );
+    expect(logs.some((line) => line.startsWith('Published 2 file(s) to output'))).toBe(true);
+
+    // The same day's run publishes nothing new and leaves the README alone.
+    await run(cfg, deps({ repo: repo.api }));
+    expect(repo.commitCount('output')).toBe(1);
+    expect(logs.at(-2)).toBe('output already has these images; nothing to publish.');
+    expect(logs.at(-1)).toBe('The README image section is up to date.');
+  });
+
+  it('explains how to run without publishing outside GitHub Actions', async () => {
+    await expect(
+      run({ ...config('a.svg'), pushToBranch: 'output' }, deps({ repo: null })),
+    ).rejects.toThrow(/push_to_branch only works inside GitHub Actions/);
   });
 });

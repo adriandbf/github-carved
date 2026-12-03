@@ -10,6 +10,8 @@ const raw: RawInputs = {
   year: '',
   stylePack: 'geo-placeholder',
   caption: true,
+  pushToBranch: 'output',
+  updateReadme: false,
 };
 
 describe('parseOutputs', () => {
@@ -80,5 +82,25 @@ describe('parseInputs', () => {
     [{ mode: 'weekly' }, /Invalid mode "weekly"/],
   ])('rejects %j', (override, message) => {
     expect(() => parseInputs({ ...raw, ...override }, 2026)).toThrow(message);
+  });
+});
+
+describe('publishing inputs', () => {
+  it('publishes to the output branch by default and can be turned off', () => {
+    expect(parseInputs(raw, 2026).pushToBranch).toBe('output');
+    expect(parseInputs({ ...raw, pushToBranch: ' ' }, 2026).pushToBranch).toBeNull();
+  });
+
+  it.each(['../main', 'a..b', 'with space', 'ends/', 'x.lock'])(
+    'rejects branch %j',
+    (pushToBranch) => {
+      expect(() => parseInputs({ ...raw, pushToBranch }, 2026)).toThrow(/Invalid push_to_branch/);
+    },
+  );
+
+  it('needs a branch to update the README', () => {
+    expect(() => parseInputs({ ...raw, pushToBranch: '', updateReadme: true }, 2026)).toThrow(
+      /update_readme .* needs push_to_branch/,
+    );
   });
 });

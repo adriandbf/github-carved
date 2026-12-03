@@ -25,6 +25,10 @@ export interface ActionConfig {
   readonly year: number;
   readonly stylePack: string;
   readonly caption: boolean;
+  /** Branch the outputs are published to, or null to only write them locally. */
+  readonly pushToBranch: string | null;
+  /** Keep the README's image section up to date (needs pushToBranch). */
+  readonly updateReadme: boolean;
 }
 
 const THEMES: readonly ThemeOption[] = ['light', 'dark', 'auto'];
@@ -32,6 +36,8 @@ const RASTER_THEMES: readonly ThemeOption[] = ['light', 'dark'];
 const KINDS: readonly OutputKind[] = ['svg', 'png', 'gif', 'mp4'];
 const MODES: readonly RequestedMode[] = ['monthly', 'wrapped', 'auto'];
 const STYLE_PACK_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** A conservative subset of valid git branch names. */
+const BRANCH_PATTERN = /^(?!\/)(?!.*\/\/)(?!.*\.\.)(?!.*\/$)(?!.*\.lock$)[A-Za-z0-9._/-]+$/;
 /** GitHub launched in 2008; there are no contributions before that. */
 const FIRST_YEAR = 2008;
 
@@ -94,6 +100,8 @@ export interface RawInputs {
   readonly year: string;
   readonly stylePack: string;
   readonly caption: boolean;
+  readonly pushToBranch: string;
+  readonly updateReadme: boolean;
 }
 
 export function parseInputs(raw: RawInputs, currentYear: number): ActionConfig {
@@ -104,6 +112,15 @@ export function parseInputs(raw: RawInputs, currentYear: number): ActionConfig {
   const stylePack = raw.stylePack.trim();
   if (!STYLE_PACK_PATTERN.test(stylePack))
     throw new InputError(`Invalid style_pack "${stylePack}".`);
+  const pushToBranch = raw.pushToBranch.trim() || null;
+  if (pushToBranch !== null && !BRANCH_PATTERN.test(pushToBranch)) {
+    throw new InputError(`Invalid push_to_branch "${pushToBranch}".`);
+  }
+  if (raw.updateReadme && pushToBranch === null) {
+    throw new InputError(
+      'update_readme links to the published images, so it needs push_to_branch.',
+    );
+  }
   return {
     userName,
     token: raw.githubToken,
@@ -112,5 +129,7 @@ export function parseInputs(raw: RawInputs, currentYear: number): ActionConfig {
     year: parseYear(raw.year, currentYear),
     stylePack,
     caption: raw.caption,
+    pushToBranch,
+    updateReadme: raw.updateReadme,
   };
 }
