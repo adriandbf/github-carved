@@ -6,7 +6,8 @@
  *
  * Usage: pnpm release-pack <pack> [--repo owner/name] [--dry-run] [--clobber]
  * Requires the GitHub CLI (`gh auth login`) with write access to the repository.
- * Pack versions are immutable: re-uploading an existing asset needs --clobber.
+ * Pack versions are immutable: assets already in a release are skipped (so an interrupted
+ * upload can be resumed by running it again), and replacing them needs --clobber.
  */
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -64,13 +65,24 @@ if (dryRun) process.exit(0);
 const gh = (ghArgs: string[]) =>
   execFileSync('gh', ghArgs, { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
 
-const releaseExists = (tag: string) => {
+/** The release's asset names, or null when the release doesn't exist yet. */
+const existingAssets = (tag: string): Set<string> | null => {
   try {
-    gh(['release', 'view', tag, '--repo', repository, '--json', 'tagName']);
-    return true;
+    const names = gh([
+      'release',
+      'view',
+      tag,
+      '--repo',
+      repository,
+      '--json',
+      'assets',
+      '--jq',
+      '.assets[].name',
+    ]);
+    return new Set(names.split('\n').filter(Boolean));
   } catch {
     // `gh release view` exits non-zero when the release doesn't exist.
-    return false;
+    return null;
   }
 };
 
@@ -80,8 +92,9 @@ const releaseTitle = (tag: string) =>
     ? `Style pack ${manifest.id} ${manifest.version}`
     : `Style pack ${manifest.id} ${manifest.version}, statue ${tag.slice(mainTag.length + 1)}`;
 
-function upload(tag: string, tagAssets: readonly ReleaseAsset[]): void {
-  if (!releaseExists(tag)) {
+function upload(tag: string, allAssets: readonly ReleaseAsset[]): void {
+  const existing = existingAssets(tag);
+  if (existing === null) {
     gh([
       'release',
       'create',
@@ -95,6 +108,15 @@ function upload(tag: string, tagAssets: readonly ReleaseAsset[]): void {
       '--latest=false',
     ]);
     console.log(`Created release ${tag}.`);
+  }
+  // Skipping assets already uploaded lets an interrupted upload be resumed by running it again.
+  const tagAssets = clobber
+    ? allAssets
+    : allAssets.filter(({ assetName }) => !existing?.has(assetName));
+  if (tagAssets.length < allAssets.length) {
+    console.log(
+      `${tag}: ${allAssets.length - tagAssets.length} asset(s) already uploaded, skipping.`,
+    );
   }
   // gh names each asset after its file, so stage copies under their flattened names.
   const staging = mkdtempSync(join(tmpdir(), `carved-release-${pack}-`));
