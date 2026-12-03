@@ -172,3 +172,20 @@ function median(values: readonly number[]): number {
   if (sorted.length % 2 === 1) return upper;
   return ((sorted[middle - 1] ?? 0) + upper) / 2;
 }
+
+/**
+ * How lively the last few weeks were compared with the user's usual month:
+ * capped contributions in the last `rules.effortWindowDays` days over a month's
+ * share of the yearly goal. 1 means a typical month; 0 means nothing recent.
+ */
+export function recentEffort(
+  history: ContributionHistory,
+  year: number,
+  asOf: IsoDate,
+  rules: CarvingRules,
+): number {
+  const end = minDate(asOf, endOfYear(year));
+  const start = addDays(end, 1 - rules.effortWindowDays);
+  const monthlyGoal = yearlyGoal(history, year, rules) / MONTHS_PER_YEAR;
+  return cappedContributions(history, start, end, rules) / monthlyGoal;
+}

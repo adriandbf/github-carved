@@ -1,7 +1,10 @@
 import {
+  chooseStatue,
   computeProgress,
+  contributorProfile,
   computeWrappedStats,
   fetchContributionHistory,
+  recentEffort,
   resolveMode,
   RULES_V1,
   stageForProgress,
@@ -46,7 +49,15 @@ export async function runScenarios(): Promise<unknown> {
       asOf: '2026-12-31',
       rules: RULES_V1,
     });
-    fixtures.push({ name, history, progress, wrapped });
+    const profile = contributorProfile(history, YEAR, '2026-12-31', RULES_V1);
+    const effort = recentEffort(history, YEAR, '2026-11-30', RULES_V1);
+    const statue = await chooseStatue({
+      username: fixture.login,
+      year: YEAR,
+      statues: [{ id: 'a', styles: ['steady'] }, { id: 'b', styles: ['sprinter'] }, { id: 'c' }],
+      style: profile.style,
+    });
+    fixtures.push({ name, history, progress, wrapped, profile, effort, statue: statue.id });
   }
   const assignments = [];
   for (const username of ASSIGNMENT_NAMES) {
