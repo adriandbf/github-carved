@@ -4,7 +4,9 @@ import {
   actionReadmeSnippet,
   actionWorkflowYaml,
   carvedImageUrl,
+  createProfileRepoUrl,
   hostedReadmeSnippet,
+  installWorkflowUrl,
   wrappedPageUrl,
 } from '../lib/snippets';
 
@@ -40,12 +42,28 @@ describe('snippets', () => {
     );
   });
 
-  it('pins the workflow to the v1 Action and keeps GitHub expressions intact', () => {
+  it('is a short workflow that runs on add, daily and on demand, and keeps the README updated', () => {
     const yaml = actionWorkflowYaml();
     expect(yaml).toContain('- uses: adriandbf/github-carved@v1');
-    expect(yaml).toContain('github_user_name: ${{ github.repository_owner }}');
-    expect(yaml).toContain('GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}');
-    expect(yaml).toContain('target_branch: output');
+    expect(yaml).toContain('update_readme: true');
+    expect(yaml).toContain('paths: [.github/workflows/carved.yml]');
+    expect(yaml).toContain('workflow_dispatch:');
+    expect(yaml).toContain('contents: write');
+    expect(yaml).not.toContain('ghaction-github-pages');
+    expect(yaml.trim().split('\n').length).toBeLessThanOrEqual(16);
+  });
+
+  it('opens GitHub with the workflow filled in for a one-click install', () => {
+    const url = new URL(installWorkflowUrl('adrian'));
+    expect(url.origin + url.pathname).toBe('https://github.com/adrian/adrian/new/main');
+    expect(url.searchParams.get('filename')).toBe('.github/workflows/carved.yml');
+    expect(url.searchParams.get('value')).toBe(actionWorkflowYaml());
+  });
+
+  it('links to creating the profile repository', () => {
+    expect(createProfileRepoUrl('adrian')).toBe(
+      'https://github.com/new?name=adrian&visibility=public',
+    );
   });
 
   it('links the Wrapped page', () => {

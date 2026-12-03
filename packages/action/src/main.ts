@@ -9,6 +9,7 @@ import { ManifestError } from '@carved/style-packs';
 import { InputError, parseInputs } from './inputs';
 import { MediaError, runCommand } from './media';
 import { PackDownloadError } from './release-frames';
+import { PublishError, repoApi } from './repo-api';
 import { run } from './run';
 
 /** The bundle lives at <repo>/dist/index.js; packs ship alongside it in <repo>/packs. */
@@ -31,10 +32,15 @@ async function main(): Promise<void> {
       year: core.getInput('year'),
       stylePack: core.getInput('style_pack'),
       caption: core.getBooleanInput('caption'),
+      pushToBranch: core.getInput('push_to_branch'),
+      updateReadme: core.getBooleanInput('update_readme'),
     },
     Number(today.slice(0, 4)),
   );
   core.setSecret(config.token);
+  const pushToken = core.getInput('push_token') || config.token;
+  core.setSecret(pushToken);
+  const repository = process.env.GITHUB_REPOSITORY;
   await run(config, {
     fetch: (url, init) => fetch(url, init),
     packsDir: PACKS_DIR,
@@ -49,6 +55,14 @@ async function main(): Promise<void> {
     },
     runCommand,
     tempDir: TEMP_DIR,
+    repo: repository
+      ? repoApi({
+          apiUrl: process.env.GITHUB_API_URL || 'https://api.github.com',
+          repository,
+          token: pushToken,
+          fetch: (url, init) => fetch(url, init),
+        })
+      : null,
   });
 }
 
@@ -58,6 +72,7 @@ main().catch((error: unknown) => {
     error instanceof ManifestError ||
     error instanceof InputError ||
     error instanceof PackDownloadError ||
+    error instanceof PublishError ||
     error instanceof MediaError
   ) {
     core.setFailed(error.message);

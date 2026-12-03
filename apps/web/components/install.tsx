@@ -50,12 +50,14 @@ export function Install() {
 
       <h3>GitHub Action</h3>
       <p>
-        Add this as <code>.github/workflows/carved.yml</code> in your{' '}
-        <code>&lt;you&gt;/&lt;you&gt;</code> profile repository:
+        Enter your username above for a one-click install, or add this as{' '}
+        <code>.github/workflows/carved.yml</code> in your <code>&lt;you&gt;/&lt;you&gt;</code>{' '}
+        profile repository. It runs as soon as it&rsquo;s added, publishes your statue to an{' '}
+        <code>output</code> branch and keeps the image in your README up to date.
       </p>
       <CopyBlock label="Workflow" code={actionWorkflowYaml()} event="Copy workflow" />
       <CopyBlock
-        label="README snippet"
+        label="README snippet, only if you set update_readme: false and place the image yourself"
         code={actionReadmeSnippet('YOUR_USERNAME')}
         event="Copy README snippet"
       />

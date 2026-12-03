@@ -29,7 +29,10 @@ import {
   type CommandRunner,
   type MediaFrame,
 } from './media';
+import { branchPaths, publishToBranch } from './publish';
+import { readmeSection, updateReadme } from './readme';
 import { loadReleaseFrames, type ReleaseFrameSource } from './release-frames';
+import type { RepoApi } from './repo-api';
 
 export interface RunDependencies {
   readonly fetch: FetchLike;
@@ -45,6 +48,8 @@ export interface RunDependencies {
   readonly runCommand: CommandRunner;
   /** Scratch space for ffmpeg inputs. */
   readonly tempDir: string;
+  /** The workflow's repository, for push_to_branch and update_readme; null outside Actions. */
+  readonly repo: RepoApi | null;
 }
 
 type PlannedOutput =
@@ -142,7 +147,55 @@ export async function run(config: ActionConfig, deps: RunDependencies): Promise<
     deps.log(`Wrote ${entry.output.path} (${Math.round(bytes / 1024)} KB): ${description}.`);
     written.push({ path: entry.output.path, bytes, summary });
   }
+  await publish(config, deps);
   return written;
+}
+
+/** Pushes the outputs to the configured branch and, if asked, updates the README section. */
+async function publish(config: ActionConfig, deps: RunDependencies): Promise<void> {
+  const branch = config.pushToBranch;
+  if (branch === null) return;
+  const repo = deps.repo;
+  if (!repo) {
+    throw new InputError(
+      'push_to_branch only works inside GitHub Actions (GITHUB_REPOSITORY is not set). ' +
+        'Set push_to_branch to an empty string to only write the files.',
+    );
+  }
+  const paths = branchPaths(config.outputs.map((output) => output.path));
+  const files = await Promise.all(
+    config.outputs.map(async (output) => ({
+      path: paths.get(output.path) ?? output.path,
+      content: new Uint8Array(await readFile(resolve(deps.workingDir, output.path))),
+    })),
+  );
+  const { commit } = await publishToBranch({
+    api: repo,
+    branch,
+    files,
+    message: 'chore: update GitHub Carved images',
+  });
+  deps.log(
+    commit
+      ? `Published ${files.length} file(s) to ${branch} (${commit.slice(0, 7)}).`
+      : `${branch} already has these images; nothing to publish.`,
+  );
+  if (!config.updateReadme) return;
+
+  const url = (output: OutputTarget | undefined) =>
+    output
+      ? `https://raw.githubusercontent.com/${repo.repository}/${branch}/${paths.get(output.path) ?? output.path}`
+      : null;
+  const svgs = config.outputs.filter((output) => output.kind === 'svg');
+  const section = readmeSection({
+    light: url(svgs.find((output) => output.theme === 'light')),
+    dark: url(svgs.find((output) => output.theme === 'dark')),
+    any: url(svgs[0]),
+  });
+  const changed = await updateReadme(repo, section);
+  deps.log(
+    changed ? 'Updated the README image section.' : 'The README image section is up to date.',
+  );
 }
 
 async function writeMedia(

@@ -4,7 +4,14 @@ import { isValidLogin } from '@carved/core';
 import { useState, type FormEvent } from 'react';
 
 import { track } from '../lib/analytics';
-import { carvedImageUrl, hostedReadmeSnippet, wrappedPageUrl, type Theme } from '../lib/snippets';
+import {
+  carvedImageUrl,
+  createProfileRepoUrl,
+  hostedReadmeSnippet,
+  installWorkflowUrl,
+  wrappedPageUrl,
+  type Theme,
+} from '../lib/snippets';
 import { CopyBlock } from './copy-block';
 import { useOrigin } from './use-origin';
 
@@ -71,8 +78,26 @@ export function Preview() {
               See {username}&rsquo;s {CURRENT_YEAR} Wrapped
             </a>
           </p>
+          <h3>Put it on your profile</h3>
+          <p>
+            <a
+              className="button"
+              href={installWorkflowUrl(username)}
+              onClick={() => track('Install workflow')}
+            >
+              Add the workflow to {username}/{username}
+            </a>
+          </p>
+          <p className="hint">
+            Opens GitHub with the workflow filled in: commit it and your statue appears in your
+            README within a minute, then updates daily. No profile repository yet?{' '}
+            <a href={createProfileRepoUrl(username)}>
+              Create {username}/{username}
+            </a>{' '}
+            first.
+          </p>
           <CopyBlock
-            label="Paste into your profile README"
+            label="Or paste the hosted image into your README (public contributions only)"
             code={hostedReadmeSnippet(origin, username)}
             event="Copy hosted snippet"
           />

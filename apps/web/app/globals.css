@@ -149,3 +149,16 @@ td {
     font-size: 13px;
   }
 }
+.button {
+  display: inline-block;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--value);
+  color: var(--bg);
+  font-weight: 600;
+  text-decoration: none;
+}
+.hint {
+  font-size: 14px;
+  max-width: 560px;
+}
