@@ -45,6 +45,10 @@ export const manifestSchema = z
     stages: z.number().int().min(2),
     frameSize: z.tuple([z.number().int().positive(), z.number().int().positive()]),
     themes: z.array(z.string().min(1)).min(1),
+    /** Yaw angles (degrees) each stage is rendered at, for the sway; 0 is the front view. */
+    angles: z.array(z.number().int().min(-90).max(90)).min(1).default([0]),
+    /** First stage rendered in every finish level (defaults to the final stage only). */
+    finishFrom: z.number().int().min(0).optional(),
     families: z.array(familySchema).min(1),
   })
   .superRefine((manifest, context) => {
@@ -58,6 +62,28 @@ export const manifestSchema = z
         duplicate(manifest.families.flatMap((family) => family.statues.map((statue) => statue.id))),
       ],
     ];
+    if (manifest.finishFrom !== undefined && manifest.finishFrom > manifest.stages - 1) {
+      context.addIssue({ code: 'custom', message: 'finishFrom must be at most the final stage' });
+    }
+    if (!manifest.angles.includes(0)) {
+      context.addIssue({ code: 'custom', message: 'angles must include 0, the front view' });
+    }
+    const angleList = manifest.angles.map(String);
+    const sortedAngles = [...manifest.angles].sort((a, b) => a - b).map(String);
+    if (angleList.join() !== sortedAngles.join()) {
+      context.addIssue({ code: 'custom', message: 'angles must be in ascending order' });
+    }
+    checks.push(['angle', duplicate(angleList)]);
+    const templates = manifest.families.flatMap((family) => [
+      family.sharedFrames,
+      ...family.statues.map((statue) => statue.frames),
+    ]);
+    if (manifest.angles.length > 1 && templates.some((template) => !template.includes('{angle}'))) {
+      context.addIssue({
+        code: 'custom',
+        message: 'frame templates must contain {angle} when there is more than one angle',
+      });
+    }
     for (const family of manifest.families) {
       if (family.branchAt * manifest.stages > manifest.stages - 1) {
         context.addIssue({
