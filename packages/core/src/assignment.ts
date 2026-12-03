@@ -5,6 +5,11 @@ export interface StatueRef {
   readonly id: string;
   /** Contributor styles this statue suits (commits-v1); untagged statues suit everyone. */
   readonly styles?: readonly ContributorStyle[] | undefined;
+  /**
+   * First year the statue is assigned automatically. Statues added to a pack mid-year
+   * set this to the next year, so nobody's statue changes before their reveal.
+   */
+  readonly fromYear?: number | undefined;
 }
 
 export const ASSIGNMENT_RULE_RANDOM_V1 = 'random-v1';
@@ -70,9 +75,10 @@ export interface StatueChoice<T extends StatueRef> {
 }
 
 /**
- * Picks the statue for a user and year. A requested statue wins; otherwise
- * commits-v1 narrows the family to statues tagged with the user's style (or all
- * of them, if none is) and hashes within those, while random-v1 hashes across all.
+ * Picks the statue for a user and year. A requested statue wins; otherwise only
+ * statues available that year are considered (see StatueRef.fromYear). commits-v1
+ * narrows those to statues tagged with the user's style (or all of them, if none is)
+ * and hashes within those, while random-v1 hashes across all of them.
  */
 export async function chooseStatue<T extends StatueRef>(choice: StatueChoice<T>): Promise<T> {
   const { statues, requested } = choice;
@@ -87,9 +93,11 @@ export async function chooseStatue<T extends StatueRef>(choice: StatueChoice<T>)
     }
     return statue;
   }
+  const available = statues.filter((statue) => (statue.fromYear ?? choice.year) <= choice.year);
+  const candidates = available.length > 0 ? available : statues;
   if (assignmentRuleFor(choice.year) === ASSIGNMENT_RULE_RANDOM_V1) {
-    return assignStatue(choice.username, choice.year, statues);
+    return assignStatue(choice.username, choice.year, candidates);
   }
-  const suited = statues.filter((statue) => statue.styles?.includes(choice.style));
-  return assignStatue(choice.username, choice.year, suited.length > 0 ? suited : statues);
+  const suited = candidates.filter((statue) => statue.styles?.includes(choice.style));
+  return assignStatue(choice.username, choice.year, suited.length > 0 ? suited : candidates);
 }
