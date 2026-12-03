@@ -51,13 +51,20 @@ export function actionReadmeSnippet(username: string): string {
   return pictureSnippet(`${base}/carved-light.svg`, `${base}/carved-dark.svg`);
 }
 
-/** The workflow users add as `.github/workflows/carved.yml` in their profile repo. */
+export const WORKFLOW_PATH = '.github/workflows/carved.yml';
+
+/**
+ * The workflow users add as `.github/workflows/carved.yml` in their profile repo. The
+ * Action publishes to the `output` branch and keeps the README image up to date itself.
+ */
 export function actionWorkflowYaml(): string {
   return `name: GitHub Carved
 on:
   schedule:
-    - cron: "17 6 * * *" # daily; cheap and keeps the repo active
+    - cron: "17 6 * * *" # daily
   workflow_dispatch:
+  push:
+    paths: [${WORKFLOW_PATH}] # also runs once, right after you add this file
 permissions:
   contents: write
 jobs:
@@ -66,15 +73,17 @@ jobs:
     steps:
       - uses: ${ACTION_REF}
         with:
-          github_user_name: \${{ github.repository_owner }}
-          outputs: |
-            dist/carved-light.svg
-            dist/carved-dark.svg?theme=dark
-      - uses: crazy-max/ghaction-github-pages@v4
-        with:
-          target_branch: output
-          build_dir: dist
-        env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          update_readme: true
 `;
+}
+
+/** Opens GitHub's new-file page in the profile repo with the workflow filled in. */
+export function installWorkflowUrl(username: string): string {
+  const query = new URLSearchParams({ filename: WORKFLOW_PATH, value: actionWorkflowYaml() });
+  return `https://github.com/${encodeURIComponent(username)}/${encodeURIComponent(username)}/new/main?${query.toString()}`;
+}
+
+/** Creates the special `<username>/<username>` repository GitHub shows on the profile. */
+export function createProfileRepoUrl(username: string): string {
+  return `https://github.com/new?${new URLSearchParams({ name: username, visibility: 'public' }).toString()}`;
 }
