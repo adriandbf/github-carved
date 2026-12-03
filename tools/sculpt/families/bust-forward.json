@@ -1,12 +1,13 @@
 {
   "pack": {
     "id": "photoreal-marble",
-    "version": "2.0.0",
+    "version": "3.0.0",
     "stages": 36,
     "frameSize": [600, 600],
     "themes": ["light", "dark"],
     "angles": [-16, -8, 0, 8, 16],
-    "finishFrom": 26
+    "finishFrom": 26,
+    "releaseLayout": "per-statue"
   },
   "family": {
     "id": "bust-forward",
@@ -28,6 +29,113 @@
         "source": "Bust of Laocoön, Scan the World, from the SMK Royal Cast Collection, Denmark",
         "license": "CC0-1.0",
         "url": "https://zenodo.org/records/21243996"
+      },
+      "styles": ["sprinter"]
+    },
+    {
+      "id": "david-01",
+      "name": "Head of David",
+      "presentYawDegrees": 250,
+      "styles": ["weekender"],
+      "fromYear": 2027,
+      "source": {
+        "file": "david-01/smk55-kas2232-head-of-david.stl",
+        "url": "https://www.myminifactory.com/object/3d-print-head-of-michelangelo-s-david-52645",
+        "sha256": "ba9f6b5e67981f340bae43a5b2b284a35b5f108cc9c6d654e43309e9e08d0e66",
+        "manual": true
+      },
+      "credit": {
+        "source": "Head of Michelangelo's David, SMK Royal Cast Collection (KAS2232), Denmark",
+        "license": "Public Domain Mark 1.0",
+        "url": "https://www.myminifactory.com/object/3d-print-head-of-michelangelo-s-david-52645"
+      }
+    },
+    {
+      "id": "washington-01",
+      "name": "George Washington",
+      "presentYawDegrees": 0,
+      "styles": ["steady"],
+      "fromYear": 2027,
+      "source": {
+        "file": "washington-01/george-washington-bust.zip",
+        "url": "https://sketchfab.com/3d-models/george-washington-bust-23630d35f855409e9c00c810b1416c71",
+        "sha256": "7c7335b75af0136a51cee3134e3e29056a4a217a89a8e19fb70f7b989e3d2a50",
+        "manual": true,
+        "extract": [
+          "source/npg_70_4_bust-hires-combined_unwrapped-150k-unwrapped.zip",
+          "npg_70_4_bust-hires-combined_unwrapped-150k-unwrapped.obj"
+        ]
+      },
+      "credit": {
+        "source": "George Washington bust, Smithsonian National Portrait Gallery (NPG.70.4), Massimiliano Ravenna after Giuseppe Ceracchi",
+        "license": "CC0-1.0",
+        "url": "https://sketchfab.com/3d-models/george-washington-bust-23630d35f855409e9c00c810b1416c71"
+      }
+    },
+    {
+      "id": "venus-01",
+      "name": "Venus de Milo",
+      "presentYawDegrees": 180,
+      "keepTop": 0.3,
+      "styles": ["quiet", "steady"],
+      "fromYear": 2027,
+      "source": {
+        "file": "venus-01/53082b5d6cef4c34a9701a2a24f58075.glb",
+        "url": "https://zenodo.org/records/10318081/files/53082b5d6cef4c34a9701a2a24f58075.glb?download=1",
+        "sha256": "54662281ad0314bdfe5430b8f756e060b0bcfc6254c8f12094b0e905e3ca2eea"
+      },
+      "credit": {
+        "source": "Venus de Milo (Aphrodite of Milos), SMK Royal Cast Collection (KAS434/1), Denmark, cropped to a bust",
+        "license": "CC0-1.0",
+        "url": "https://zenodo.org/records/10318081"
+      }
+    },
+    {
+      "id": "zeus-01",
+      "name": "Zeus of the Artemision",
+      "presentYawDegrees": 180,
+      "keepTop": 0.3,
+      "keepHalfWidth": 0.13,
+      "styles": ["sprinter"],
+      "fromYear": 2027,
+      "source": {
+        "file": "zeus-01/zeus-or-poseidon-from-the-artemision.zip",
+        "url": "https://sketchfab.com/3d-models/zeus-or-poseidon-from-the-artemision-d4876aa609304682945145debedfc77e",
+        "sha256": "a6a69f8b1496cbf39d5b3a04b19e2a0e654d41e2a38e79e173bc066db11db8d0",
+        "manual": true,
+        "extract": [
+          "source/Zeus_or_Poseidon_from_the_Artemision_SMK_KAS2100_10pct.zip",
+          "Zeus_or_Poseidon_from_the_Artemision_SMK_KAS2100_10pct.obj"
+        ]
+      },
+      "credit": {
+        "source": "Zeus or Poseidon from the Artemision, SMK Royal Cast Collection (KAS2100), Denmark, cropped to a bust",
+        "license": "CC0-1.0",
+        "url": "https://sketchfab.com/3d-models/zeus-or-poseidon-from-the-artemision-d4876aa609304682945145debedfc77e"
+      }
+    },
+    {
+      "id": "apollo-01",
+      "name": "Apollo Belvedere",
+      "presentYawDegrees": 180,
+      "keepTop": 0.27,
+      "keepHalfWidth": 0.14,
+      "styles": ["weekender"],
+      "fromYear": 2027,
+      "source": {
+        "file": "apollo-01/apollo-belvedere.zip",
+        "url": "https://sketchfab.com/3d-models/apollo-belvedere-fe5c0cffdc2a4f3985872212c692af0c",
+        "sha256": "0c1134f5012123474093cbe8c380c98916914d7147de3ce2edb70c6db91dd02f",
+        "manual": true,
+        "extract": [
+          "source/Apollo_Belvedere_SMK_KAS353_10pct.zip",
+          "Apollo_Belvedere_SMK_KAS353_10pct.obj"
+        ]
+      },
+      "credit": {
+        "source": "Apollo Belvedere, SMK Royal Cast Collection (KAS353), Denmark, cropped to a bust",
+        "license": "CC0-1.0",
+        "url": "https://sketchfab.com/3d-models/apollo-belvedere-fe5c0cffdc2a4f3985872212c692af0c"
       }
     }
   ]
