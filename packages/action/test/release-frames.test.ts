@@ -69,6 +69,31 @@ describe('releaseAssetUrl', () => {
       'https://github.com/adriandbf/github-carved/releases/download/pack-test-pack-v2.1.0/statues__stoic-01__light__9-polished.webp',
     );
   });
+
+  it("points at the statue's own release for packs released per statue", () => {
+    const perStatue = parseManifest({ ...manifest, releaseLayout: 'per-statue' });
+    expect(releaseAssetUrl(RELEASE_REPOSITORY, perStatue, CURRENT)).toBe(
+      'https://github.com/adriandbf/github-carved/releases/download/pack-test-pack-v2.1.0-stoic-01/statues__stoic-01__light__9-polished.webp',
+    );
+    expect(releaseAssetUrl(RELEASE_REPOSITORY, perStatue, PREVIOUS)).toContain(
+      '/pack-test-pack-v2.1.0/shared__light__1.webp',
+    );
+  });
+});
+
+describe('loadReleaseFrames for a pack released per statue', () => {
+  it('downloads from both releases and names them', async () => {
+    const perStatue = parseManifest({ ...manifest, releaseLayout: 'per-statue' });
+    const release = fakeRelease(perStatue);
+    const loadFile = await loadReleaseFrames(
+      perStatue,
+      [CURRENT, PREVIOUS],
+      source(release.fetch),
+      (message) => logs.push(message),
+    );
+    expect(await loadFile(CURRENT)).toEqual(fakeFrame(CURRENT));
+    expect(logs[0]).toMatch(/from pack-test-pack-v2\.1\.0, pack-test-pack-v2\.1\.0-stoic-01\.$/);
+  });
 });
 
 describe('loadReleaseFrames', () => {

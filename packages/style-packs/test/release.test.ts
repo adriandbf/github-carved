@@ -8,6 +8,7 @@ import {
   parseManifest,
   planReleaseAssets,
   releaseAssetName,
+  releaseTagForPath,
 } from '../src';
 
 const manifest = parseManifest({
@@ -40,6 +41,42 @@ describe('packReleaseTag', () => {
   });
 });
 
+describe('releaseTagForPath', () => {
+  const perStatue = parseManifest({ ...manifest, releaseLayout: 'per-statue' });
+
+  it('keeps every file in the main release by default', () => {
+    expect(releaseTagForPath(manifest, 'statues/stoic-01/light/3-rough.webp')).toBe(
+      'pack-test-pack-v1.2.3',
+    );
+  });
+
+  it("puts each statue's frames in its own release when the pack is released per statue", () => {
+    expect(releaseTagForPath(perStatue, 'statues/stoic-01/light/3-rough.webp')).toBe(
+      'pack-test-pack-v1.2.3-stoic-01',
+    );
+    expect(releaseTagForPath(perStatue, 'shared/light/0.webp')).toBe('pack-test-pack-v1.2.3');
+    expect(releaseTagForPath(perStatue, MANIFEST_FILE)).toBe('pack-test-pack-v1.2.3');
+  });
+
+  it('refuses a per-statue pack whose statue frames live elsewhere', () => {
+    const [family] = manifest.families;
+    expect(() =>
+      parseManifest({
+        ...perStatue,
+        families: [
+          {
+            ...family,
+            statues: family?.statues.map((statue) => ({
+              ...statue,
+              frames: 'frames/{theme}/{stage}.webp',
+            })),
+          },
+        ],
+      }),
+    ).toThrow(/must live under statues\/stoic-01\//);
+  });
+});
+
 describe('releaseAssetName', () => {
   it.each([
     ['manifest.json', 'manifest.json'],
@@ -68,7 +105,21 @@ describe('planReleaseAssets', () => {
 
   it('refuses more files than a GitHub release can hold', () => {
     const extras = Array.from({ length: 1000 }, (_, index) => `extra/${index}.webp`);
-    expect(() => planReleaseAssets(manifest, [...files, ...extras])).toThrow(/at most 1000/);
+    expect(() => planReleaseAssets(manifest, [...files, ...extras])).toThrow(
+      /pack-test-pack-v1\.2\.3 .* \d+ files.*at most 1000.*per-statue/,
+    );
+  });
+
+  it('counts the limit per release when the pack is released per statue', () => {
+    const perStatue = parseManifest({ ...manifest, releaseLayout: 'per-statue' });
+    const statueExtras = Array.from(
+      { length: 990 },
+      (_, index) => `statues/stoic-01/extra/${index}.webp`,
+    );
+    const assets = planReleaseAssets(perStatue, [...files, ...statueExtras]);
+    expect(new Set(assets.map((asset) => asset.tag))).toEqual(
+      new Set(['pack-test-pack-v1.2.3', 'pack-test-pack-v1.2.3-stoic-01']),
+    );
   });
 
   it('maps every file, sorted, including extra files such as JPEG fallbacks', () => {
@@ -77,6 +128,7 @@ describe('planReleaseAssets', () => {
     expect(assets).toContainEqual({
       path: 'shared/light/0.jpg',
       assetName: 'shared__light__0.jpg',
+      tag: 'pack-test-pack-v1.2.3',
     });
     expect(new Set(assets.map((asset) => asset.assetName)).size).toBe(assets.length);
   });

@@ -29,6 +29,8 @@ const statueSchema = z.object({
   credit: creditSchema,
   /** Contributor styles the statue suits; untagged statues can go to anyone. */
   styles: z.array(z.enum(CONTRIBUTOR_STYLES)).min(1).optional(),
+  /** First year the statue is assigned automatically; users can still pick it by id. */
+  fromYear: z.number().int().min(2000).optional(),
 });
 
 const familySchema = z.object({
@@ -49,6 +51,12 @@ export const manifestSchema = z
     angles: z.array(z.number().int().min(-90).max(90)).min(1).default([0]),
     /** First stage rendered in every finish level (defaults to the final stage only). */
     finishFrom: z.number().int().min(0).optional(),
+    /**
+     * How the pack's GitHub Releases are laid out: one release, or one per statue (for
+     * its frames under `statues/<id>/`) beside a main one, to stay under GitHub's limit
+     * on assets per release.
+     */
+    releaseLayout: z.enum(['single', 'per-statue']).default('single'),
     families: z.array(familySchema).min(1),
   })
   .superRefine((manifest, context) => {
@@ -83,6 +91,17 @@ export const manifestSchema = z
         code: 'custom',
         message: 'frame templates must contain {angle} when there is more than one angle',
       });
+    }
+    if (manifest.releaseLayout === 'per-statue') {
+      const misplaced = manifest.families
+        .flatMap((family) => family.statues)
+        .find((statue) => !statue.frames.startsWith(`statues/${statue.id}/`));
+      if (misplaced) {
+        context.addIssue({
+          code: 'custom',
+          message: `statue "${misplaced.id}" frames must live under statues/${misplaced.id}/ for per-statue releases`,
+        });
+      }
     }
     for (const family of manifest.families) {
       if (family.branchAt * manifest.stages > manifest.stages - 1) {
