@@ -155,4 +155,14 @@ describe('handleRequest', () => {
     expect(post.status).toBe(405);
     expect(post.headers.get('allow')).toBe('GET, HEAD');
   });
+
+  it('serves the statue, not a 500, when KV is over its quota', async () => {
+    const deps = testDeps();
+    deps.kv.get = () => Promise.reject(new Error('KV get() limit exceeded for the day.'));
+    deps.kv.put = () => Promise.reject(new Error('KV put() limit exceeded for the day.'));
+    const response = await handleRequest(get('/carved/adrian-heavy.svg'), deps);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toMatch(/^<svg /);
+    expect(deps.errors).toHaveLength(2);
+  });
 });

@@ -33,6 +33,7 @@ const lookup = (overrides: Partial<HistoryLookup> = {}): HistoryLookup => ({
   now: NOW,
   allowFetch: () => Promise.resolve(),
   fetchFromGitHub: vi.fn(() => Promise.resolve(refreshed)),
+  logError: () => undefined,
   ...overrides,
 });
 
@@ -104,5 +105,27 @@ describe('getHistory', () => {
       fetchFromGitHub: () => Promise.reject(new CarvedError('USER_NOT_FOUND', 'gone')),
     });
     await expect(getHistory(kv, gone)).rejects.toThrow('gone');
+  });
+
+  it('still returns a fresh fetch when the KV write fails (e.g. the daily write quota is used up)', async () => {
+    const kv = new MemoryKv();
+    kv.put = () => Promise.reject(new Error('KV put() limit exceeded for the day.'));
+    const errors: unknown[] = [];
+    const result = await getHistory(
+      kv,
+      lookup({ logError: (_message, error) => errors.push(error) }),
+    );
+    expect(result).toEqual({ history: refreshed, stale: false });
+    expect(errors).toHaveLength(1);
+  });
+
+  it('treats a failing KV read as a cache miss', async () => {
+    const kv = new MemoryKv();
+    kv.get = () => Promise.reject(new Error('KV get() limit exceeded for the day.'));
+    const errors: unknown[] = [];
+    const input = lookup({ logError: (_message, error) => errors.push(error) });
+    expect(await getHistory(kv, input)).toEqual({ history: refreshed, stale: false });
+    expect(input.fetchFromGitHub).toHaveBeenCalledTimes(1);
+    expect(errors).toHaveLength(1);
   });
 });

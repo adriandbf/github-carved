@@ -52,6 +52,8 @@ export interface HistoryLookup {
   /** Throws TooManyRequestsError if this client may not trigger a GitHub fetch right now. */
   readonly allowFetch: () => Promise<void>;
   readonly fetchFromGitHub: () => Promise<ContributionHistory>;
+  /** KV failures (e.g. a used-up daily quota) are logged here and otherwise ignored. */
+  readonly logError: (message: string, error: unknown) => void;
 }
 
 export interface HistoryResult {
@@ -66,11 +68,12 @@ export function historyCacheKey(login: string, year: number): string {
 
 /**
  * Returns the user's contribution history from KV when fresh, otherwise
- * from GitHub, falling back to a stale copy if GitHub fails.
+ * from GitHub, falling back to a stale copy if GitHub fails. KV is only a cache:
+ * if it can't be read or written, the request still succeeds.
  */
 export async function getHistory(kv: KvStore, lookup: HistoryLookup): Promise<HistoryResult> {
   const key = historyCacheKey(lookup.login, lookup.year);
-  const parsed = cachedHistorySchema.safeParse(await kv.get(key, 'json'));
+  const parsed = cachedHistorySchema.safeParse(await readCache(kv, key, lookup));
   const cached = parsed.success ? parsed.data : null;
   const freshFor =
     lookup.year < lookup.now.getUTCFullYear() ? PAST_YEAR_FRESH_MS : CURRENT_YEAR_FRESH_MS;
@@ -81,9 +84,7 @@ export async function getHistory(kv: KvStore, lookup: HistoryLookup): Promise<Hi
   try {
     await lookup.allowFetch();
     const history = await lookup.fetchFromGitHub();
-    await kv.put(key, JSON.stringify({ fetchedAt: lookup.now.toISOString(), history }), {
-      expirationTtl: KV_TTL_SECONDS,
-    });
+    await writeCache(kv, key, { fetchedAt: lookup.now.toISOString(), history }, lookup);
     return { history, stale: false };
   } catch (error) {
     const recoverable =
@@ -91,5 +92,27 @@ export async function getHistory(kv: KvStore, lookup: HistoryLookup): Promise<Hi
       (error instanceof CarvedError && RECOVERABLE_CODES.has(error.code));
     if (cached && recoverable) return { history: cached.history, stale: true };
     throw error;
+  }
+}
+
+async function readCache(kv: KvStore, key: string, lookup: HistoryLookup): Promise<unknown> {
+  try {
+    return await kv.get(key, 'json');
+  } catch (error) {
+    lookup.logError('KV read failed; treating it as a cache miss', error);
+    return null;
+  }
+}
+
+async function writeCache(
+  kv: KvStore,
+  key: string,
+  value: { fetchedAt: string; history: ContributionHistory },
+  lookup: HistoryLookup,
+): Promise<void> {
+  try {
+    await kv.put(key, JSON.stringify(value), { expirationTtl: KV_TTL_SECONDS });
+  } catch (error) {
+    lookup.logError('KV write failed; serving the fresh history uncached', error);
   }
 }
