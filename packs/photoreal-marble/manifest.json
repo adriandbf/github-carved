@@ -1,6 +1,6 @@
 {
   "id": "photoreal-marble",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "stages": 36,
   "frameSize": [
     600,
@@ -10,16 +10,24 @@
     "light",
     "dark"
   ],
+  "angles": [
+    -16,
+    -8,
+    0,
+    8,
+    16
+  ],
+  "finishFrom": 26,
   "families": [
     {
       "id": "bust-forward",
       "branchAt": 0.3,
-      "sharedFrames": "families/bust-forward/shared/{theme}/{stage}.webp",
+      "sharedFrames": "families/bust-forward/shared/{theme}/{stage}_{angle}.webp",
       "statues": [
         {
           "id": "laocoon-01",
           "name": "Laocoön",
-          "frames": "statues/laocoon-01/{theme}/{stage}.webp",
+          "frames": "statues/laocoon-01/{theme}/{stage}_{angle}.webp",
           "finishes": [
             "rough",
             "worked",

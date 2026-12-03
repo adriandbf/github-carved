@@ -12,11 +12,21 @@ import {
 
 export type { EmbeddedImage, ThemeName } from './style';
 
+/** The current stage seen from several angles, for the slow sway. */
+export interface SwayFrames {
+  /** One image per angle, in ascending order of angle. */
+  readonly images: readonly EmbeddedImage[];
+  /** Which of `images` is the front view (the same picture as `current`). */
+  readonly frontIndex: number;
+}
+
 export interface ThemedFrames {
   readonly theme: ThemeName;
   /** Last month's frame, crossfaded out. Omitted when it is identical to `current`. */
   readonly previous: EmbeddedImage | null;
   readonly current: EmbeddedImage;
+  /** If present, the statue sways through these views after the reveal. */
+  readonly sway?: SwayFrames | null;
 }
 
 export interface CarvedSvgOptions {
@@ -37,6 +47,11 @@ const CAPTION_HEIGHT = 36;
 const CAPTION_FONT_SIZE = 14;
 const REVEAL_DELAY_S = 0.6;
 const REVEAL_DURATION_S = 1.4;
+/** Sway timing: hold on the front view, then step through the angles and back. */
+const SWAY_HOLD_S = 3;
+const SWAY_STEP_S = 1.4;
+const SWAY_FADE_S = 1;
+const PERCENT = 100;
 const CHIPS = { min: 4, max: 28 };
 const STRIKES = { min: 1, max: 8 };
 /** Chips spawn in the middle of the frame, where the statue is. */
@@ -56,14 +71,35 @@ export function renderCarvedSvg(options: CarvedSvgOptions): string {
       ? { css: '', elements: '' }
       : buildOverlay(width, height, options.overlaySeed, options.overlayIntensity);
 
+  const swaySlots = frames.reduce((longest, themed) => {
+    const slots = themed.sway
+      ? swaySequence(themed.sway.images.length, themed.sway.frontIndex)
+      : [];
+    return slots.length > longest.length ? slots : longest;
+  }, [] as number[]);
+
   const layers = frames.map((themed) => {
     const colors = THEME_COLORS[themed.theme];
     const image = (frame: EmbeddedImage, className: string) =>
       `<image class="${className}" width="${width}" height="${height}" href="${dataUri(frame)}"/>`;
+    const currentClass = themed.previous ? 'current reveal' : 'current';
+    const { sway } = themed;
+    // With a sway, each view is embedded once and drawn through <use>, so the front
+    // view can be both the revealed frame and the last step of each sway cycle.
+    const viewId = (index: number) => `view-${themed.theme}-${index}`;
+    const current = sway
+      ? [
+          `<defs>${sway.images.map((view, index) => `<image id="${viewId(index)}" width="${width}" height="${height}" href="${dataUri(view)}"/>`).join('')}</defs>`,
+          `<use class="${currentClass}" href="#${viewId(sway.frontIndex)}"/>`,
+          swaySequence(sway.images.length, sway.frontIndex)
+            .map((index, slot) => `<use class="sway w${slot}" href="#${viewId(index)}"/>`)
+            .join(''),
+        ].join('')
+      : image(themed.current, currentClass);
     const parts = [
       `<rect width="${width}" height="${totalHeight}" fill="${colors.background}"/>`,
       themed.previous ? image(themed.previous, 'previous') : '',
-      image(themed.current, themed.previous ? 'current reveal' : 'current'),
+      current,
       caption === null
         ? ''
         : `<text x="${num(width / 2)}" y="${num(height + CAPTION_HEIGHT / 2)}" fill="${colors.text}">${escapeXml(caption)}</text>`,
@@ -86,7 +122,8 @@ export function renderCarvedSvg(options: CarvedSvgOptions): string {
     themeCss,
     chipCss,
     overlay.css,
-    '@media (prefers-reduced-motion:reduce){.reveal{animation:none;opacity:1}.chip,.strike{display:none}}',
+    swayCss(swaySlots.length),
+    '@media (prefers-reduced-motion:reduce){.reveal{animation:none;opacity:1}.chip,.strike,.sway{display:none}}',
   ].join('');
 
   return [
@@ -98,6 +135,41 @@ export function renderCarvedSvg(options: CarvedSvgOptions): string {
     '</svg>',
     '',
   ].join('\n');
+}
+
+/**
+ * The order the views are shown in, from the front: out to one side and back, then
+ * out to the other side and back, ending on the front view again.
+ */
+export function swaySequence(count: number, front: number): number[] {
+  const slots: number[] = [];
+  for (let index = front + 1; index < count; index++) slots.push(index);
+  for (let index = count - 2; index >= front; index--) slots.push(index);
+  for (let index = front - 1; index >= 0; index--) slots.push(index);
+  for (let index = 1; index <= front; index++) slots.push(index);
+  return slots;
+}
+
+/**
+ * Each sway step fades in on top of the one before and stays until the cycle ends,
+ * so no two views are ever half-transparent at once. At the end of the cycle every
+ * step drops away at once, uncovering the front view underneath, which is also
+ * the last step, so the loop is seamless.
+ */
+function swayCss(slots: number): string {
+  if (slots === 0) return '';
+  const cycle = SWAY_HOLD_S + slots * SWAY_STEP_S;
+  const delay = REVEAL_DELAY_S + REVEAL_DURATION_S;
+  const rules = ['.sway{opacity:0}'];
+  for (let slot = 0; slot < slots; slot++) {
+    const start = ((SWAY_HOLD_S + slot * SWAY_STEP_S) / cycle) * PERCENT;
+    const end = ((SWAY_HOLD_S + slot * SWAY_STEP_S + SWAY_FADE_S) / cycle) * PERCENT;
+    rules.push(
+      `.w${slot}{animation:carved-sway-${slot} ${num(cycle)}s ease-in-out ${num(delay)}s infinite}`,
+      `@keyframes carved-sway-${slot}{0%,${num(start)}%{opacity:0}${num(end)}%,99.9%{opacity:1}100%{opacity:0}}`,
+    );
+  }
+  return rules.join('');
 }
 
 /** Chisel strikes flash in sequence while stone chips fall away, timed around the crossfade. */

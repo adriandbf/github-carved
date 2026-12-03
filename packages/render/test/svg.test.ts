@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { encodeBase64, escapeXml, renderCarvedSvg, type CarvedSvgOptions } from '../src';
+import {
+  encodeBase64,
+  escapeXml,
+  renderCarvedSvg,
+  swaySequence,
+  type CarvedSvgOptions,
+} from '../src';
 
 const frame = (byte: number) => ({ mimeType: 'image/png', bytes: Uint8Array.of(byte, byte, byte) });
 
@@ -114,5 +120,54 @@ describe('chisel overlay intensity', () => {
     expect(renderCarvedSvg({ ...baseOptions, overlayIntensity: 7 })).toBe(
       renderCarvedSvg({ ...baseOptions, overlayIntensity: 1 }),
     );
+  });
+});
+
+describe('sway', () => {
+  it('goes out to one side and back, then the other, ending on the front view', () => {
+    expect(swaySequence(5, 2)).toEqual([3, 4, 3, 2, 1, 0, 1, 2]);
+    expect(swaySequence(3, 1)).toEqual([2, 1, 0, 1]);
+    expect(swaySequence(1, 0)).toEqual([]);
+  });
+
+  const views = [frame(11), frame(12), frame(13)];
+  const swaying = renderCarvedSvg({
+    ...baseOptions,
+    frames: [
+      {
+        theme: 'light',
+        previous: frame(1),
+        current: frame(12),
+        sway: { images: views, frontIndex: 1 },
+      },
+    ],
+  });
+
+  it('embeds each view once and draws the steps with <use>', () => {
+    expect(swaying.match(/<image id="view-light-\d"/g)).toHaveLength(3);
+    expect(swaying.match(/<use class="sway w\d" href="#view-light-\d"\/>/g)).toHaveLength(4);
+    expect(swaying).toContain('<use class="current reveal" href="#view-light-1"/>');
+    expect(swaying.match(/AQEB|DAwM/g)).toHaveLength(2); // previous (1) and front view (12) data, once each
+  });
+
+  it('loops after the reveal, and stays still for reduced motion', () => {
+    expect(swaying).toMatch(/\.w0\{animation:carved-sway-0 8\.6s ease-in-out 2s infinite\}/);
+    expect(swaying).toContain('.chip,.strike,.sway{display:none}');
+  });
+
+  it('is byte-identical across runs', () => {
+    expect(
+      renderCarvedSvg({
+        ...baseOptions,
+        frames: [
+          {
+            theme: 'light',
+            previous: frame(1),
+            current: frame(12),
+            sway: { images: views, frontIndex: 1 },
+          },
+        ],
+      }),
+    ).toBe(swaying);
   });
 });

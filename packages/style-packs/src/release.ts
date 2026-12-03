@@ -49,6 +49,9 @@ export interface ReleaseAsset {
  * Maps every file of a pack to its release asset, after checking that the manifest
  * and every frame it references are present.
  */
+/** GitHub's limit on assets per release. */
+export const MAX_RELEASE_ASSETS = 1000;
+
 export function planReleaseAssets(
   manifest: StyleManifest,
   files: readonly string[],
@@ -58,6 +61,12 @@ export function planReleaseAssets(
   if (missing.length > 0) {
     throw new ManifestError(
       `Pack "${manifest.id}" is missing ${missing.length} file(s) its manifest needs, e.g. "${missing[0]}". Render the pack first.`,
+    );
+  }
+  if (present.size > MAX_RELEASE_ASSETS) {
+    throw new ManifestError(
+      `Pack "${manifest.id}" has ${present.size} files, but a GitHub release holds at most ` +
+        `${MAX_RELEASE_ASSETS}. Split it across releases or package frames into archives.`,
     );
   }
   return [...present].sort().map((path) => ({ path, assetName: releaseAssetName(path) }));

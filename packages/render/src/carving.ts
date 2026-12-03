@@ -74,6 +74,8 @@ export interface PlannedFrames {
   readonly theme: ThemeName;
   readonly previousPath: string | null;
   readonly currentPath: string;
+  /** The current stage at every angle (ascending), for packs rendered with a sway. */
+  readonly sway: { readonly paths: readonly string[]; readonly frontIndex: number } | null;
 }
 
 /** Everything needed to render a monthly SVG, computed without loading any frames. */
@@ -124,25 +126,36 @@ export async function planCarving(
 
   const stage = stageForProgress(current.progress, manifest.stages);
   const previousStage = stageForProgress(previous.progress, manifest.stages);
-  const finish = current.finish ?? finishLevelFor(current.activityScore, rules);
+  const finish = current.finish ?? finishLevelFor(pace(current), rules);
+  const previousFinish = finishLevelFor(pace(previous), rules);
   const family = primaryFamily(manifest);
   const statue = await statueFor(request, family);
   const revealed = !isSharedStage(manifest, family, stage);
   const streak = currentStreak(history, asOf).length;
 
   const frames = themesFor(request.theme).map((theme): PlannedFrames => {
-    const path = (frameStage: number) =>
+    const path = (frameStage: number, frameFinish: FinishLevel, angle = 0) =>
       resolveFramePath(manifest, {
         familyId: family.id,
         statueId: statue.id,
         theme,
         stage: frameStage,
-        finish,
+        finish: frameFinish,
+        angle,
       });
+    const currentPath = path(stage, finish);
+    const previousPath = path(previousStage, previousFinish);
     return {
       theme,
-      previousPath: previousStage === stage ? null : path(previousStage),
-      currentPath: path(stage),
+      previousPath: previousPath === currentPath ? null : previousPath,
+      currentPath,
+      sway:
+        manifest.angles.length > 1
+          ? {
+              paths: manifest.angles.map((angle) => path(stage, finish, angle)),
+              frontIndex: manifest.angles.indexOf(0),
+            }
+          : null,
     };
   });
 
@@ -189,6 +202,7 @@ export function planPlaceholder(options: {
     height: manifest.frameSize[1],
     frames: themesFor(options.theme).map((theme) => ({
       theme,
+      sway: null,
       previousPath: null,
       currentPath: resolveFramePath(manifest, {
         familyId: family.id,
@@ -213,10 +227,17 @@ export async function renderPlan(plan: CarvingPlan, loadFile: PackFileLoader): P
   });
   const frames: ThemedFrames[] = [];
   for (const planned of plan.frames) {
+    const sway = planned.sway
+      ? {
+          images: await Promise.all(planned.sway.paths.map(load)),
+          frontIndex: planned.sway.frontIndex,
+        }
+      : null;
     frames.push({
       theme: planned.theme,
       previous: planned.previousPath === null ? null : await load(planned.previousPath),
       current: await load(planned.currentPath),
+      sway,
     });
   }
   return renderCarvedSvg({
@@ -234,6 +255,16 @@ export async function renderPlan(plan: CarvingPlan, loadFile: PackFileLoader): P
 export async function renderCarving(request: CarvingRequest): Promise<CarvingResult> {
   const { plan, summary } = await planCarving(request);
   return { svg: await renderPlan(plan, request.loadFile), summary };
+}
+
+/**
+ * Activity relative to the calendar so far: 1 means on pace for the year's goal. It
+ * picks the finish shown during the year, so steady effort looks polished all year.
+ */
+function pace(progress: { activityScore: number; timeFraction: number }): number {
+  return progress.timeFraction > 0
+    ? Math.min(1, progress.activityScore / progress.timeFraction)
+    : 0;
 }
 
 /** Last day of the month before `date`. In January that is Dec 31 of the previous year. */

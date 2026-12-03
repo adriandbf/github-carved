@@ -114,7 +114,9 @@ Progress through the year is `P = min(T, C / G)`:
 - `C` is this year's contributions (each day capped at 20 to blunt commit spam).
 - `G` is a yearly goal based on your own median month last year (at least 8 per month).
 
-Quiet months can be caught up later. In December the statue is always fully revealed; how active you were decides whether its finish is rough, worked or polished.
+Quiet months can be caught up later. From about October the bust's surface also shows your pace: on pace for your goal it looks polished, a little behind it looks worked. In December the statue is always fully revealed; how active you were over the year decides whether its finish is rough, worked or polished.
+
+Each month's image reveals the new stage over last month's, chips fly according to how busy your last 30 days were, and then the bust turns slowly on its plinth (it stays still for people who prefer reduced motion).
 
 ## FAQ
 

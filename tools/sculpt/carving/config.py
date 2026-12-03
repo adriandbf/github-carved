@@ -46,6 +46,10 @@ class Family:
     stages: int
     frame_size: tuple[int, int]
     themes: tuple[str, ...]
+    #: Yaw angles (degrees) every stage is rendered at, for the sway; 0 is the front view.
+    angles: tuple[int, ...]
+    #: First stage rendered in every finish level; earlier stages show mostly uncut stone.
+    finish_from: int
     id: str
     branch_at: float
     seed: int
@@ -107,12 +111,23 @@ def load_family(family_id: str) -> Family:
         stages=_require(pack, "stages", int),
         frame_size=tuple(_require(pack, "frameSize", list)),
         themes=tuple(_require(pack, "themes", list)),
+        angles=tuple(pack.get("angles", [0])),
+        finish_from=int(pack.get("finishFrom", pack["stages"] - 1)),
         id=_require(family, "id", str),
         branch_at=float(_require(family, "branchAt", (int, float))),
         seed=_require(family, "seed", int),
         envelope_inflate=float(_require(family, "envelopeInflate", (int, float))),
         statues=statues,
     )
+    if 0 not in result.angles or list(result.angles) != sorted(set(result.angles)):
+        raise ConfigError("angles must be unique, ascending and include 0 (the front view)")
+    if not 0 <= result.finish_from <= result.stages - 1:
+        raise ConfigError("finishFrom must be a stage number up to the final stage")
     if result.stages < 2 or not 0 < result.branch_at < 1:
         raise ConfigError("stages must be at least 2 and branchAt between 0 and 1")
     return result
+
+
+def has_finishes(family: Family, stage: int) -> bool:
+    """Whether this stage is rendered once per finish level (shared stages never are)."""
+    return stage >= family.finish_from and not family.is_shared(stage)

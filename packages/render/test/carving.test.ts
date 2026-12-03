@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { fetchContributionHistory, RULES_V1, type ContributionHistory } from '@carved/core';
 import { FIXTURES, fixtureFetch, type FixtureName } from '@carved/fixtures';
-import { loadManifest, type PackFileLoader } from '@carved/style-packs';
+import { loadManifest, parseManifest, type PackFileLoader } from '@carved/style-packs';
 
 import {
   endOfPreviousMonth,
@@ -165,7 +165,12 @@ describe('planPlaceholder', () => {
   it('shows the untouched block with a message and no overlay', async () => {
     const plan = planPlaceholder({ manifest, theme: 'dark', message: 'Block awaiting the chisel' });
     expect(plan.frames).toEqual([
-      { theme: 'dark', previousPath: null, currentPath: 'families/blockform/shared/dark/0.png' },
+      {
+        theme: 'dark',
+        sway: null,
+        previousPath: null,
+        currentPath: 'families/blockform/shared/dark/0.png',
+      },
     ]);
     const svg = await renderPlan(plan, loadFile);
     expect(svg).toContain('>Block awaiting the chisel</text>');
@@ -217,5 +222,73 @@ describe('personal statues', () => {
     const sparse = await history('sparse');
     const busy = { ...sparse, days: { ...sparse.days, ...burst } };
     expect((await plan('sparse', { history: busy })).plan.overlayIntensity).toBe(1);
+  });
+});
+
+describe('sway and finishes through the year', () => {
+  // The placeholder pack re-declared as if rendered at three angles with finishes from stage 26.
+  const swaying = parseManifest({
+    ...JSON.parse(JSON.stringify(manifest)),
+    version: '9.0.0',
+    angles: [-8, 0, 8],
+    finishFrom: 26,
+    families: manifest.families.map((family) => ({
+      ...family,
+      sharedFrames: family.sharedFrames.replace('{stage}', '{stage}_{angle}'),
+      statues: family.statues.map((statue) => ({
+        ...statue,
+        frames: statue.frames.replace('{stage}', '{stage}_{angle}'),
+      })),
+    })),
+  });
+  const plan = async (name: FixtureName, asOf = '2026-11-30', custom?: ContributionHistory) =>
+    (
+      await planCarving({
+        history: custom ?? (await history(name)),
+        year: 2026,
+        asOf,
+        mode: 'monthly',
+        theme: 'light',
+        caption: true,
+        manifest: swaying,
+        rules: RULES_V1,
+      })
+    ).plan;
+
+  it('plans the current stage at every angle, front view in the middle', async () => {
+    const [frames] = (await plan('heavy')).frames;
+    expect(frames?.sway?.frontIndex).toBe(1);
+    expect(frames?.sway?.paths).toEqual(
+      [-8, 0, 8].map((angle) => frames!.currentPath.replace('_0.png', `_${angle}.png`)),
+    );
+    expect(frames?.currentPath).toMatch(/_0\.png$/);
+  });
+
+  it('picks the finish from pace, so an on-pace user looks polished before December', async () => {
+    expect((await plan('heavy')).frames[0]?.currentPath).toMatch(/\/32-polished_0\.png$/);
+    // A usual month of 30 (goal 360), but only 281 contributions by Nov 30: 78% of the
+    // goal against 92% of the year, so 85% of pace, which shows as "worked".
+    const days: Record<string, number> = {};
+    for (let month = 1; month <= 12; month++) {
+      const prefix = `2025-${String(month).padStart(2, '0')}`;
+      days[`${prefix}-01`] = 15;
+      days[`${prefix}-02`] = 15;
+    }
+    let date = new Date(Date.UTC(2026, 0, 1));
+    for (let left = 281; left > 0; left--, date = new Date(date.getTime() + 86_400_000))
+      days[date.toISOString().slice(0, 10)] = 1;
+    const behind: ContributionHistory = {
+      login: 'adrian',
+      createdAt: '2015-01-01',
+      days,
+      years: {},
+    };
+    expect((await plan('heavy', '2026-11-30', behind)).frames[0]?.currentPath).toMatch(
+      /\/27-worked_0\.png$/,
+    );
+  });
+
+  it('has no finish level before finishFrom', async () => {
+    expect((await plan('heavy', '2026-08-15')).frames[0]?.currentPath).toMatch(/\/\d+_0\.png$/);
   });
 });

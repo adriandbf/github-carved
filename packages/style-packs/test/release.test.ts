@@ -66,6 +66,11 @@ describe('releaseAssetName', () => {
 describe('planReleaseAssets', () => {
   const files = [MANIFEST_FILE, ...allFramePaths(manifest), 'shared/light/0.jpg'];
 
+  it('refuses more files than a GitHub release can hold', () => {
+    const extras = Array.from({ length: 1000 }, (_, index) => `extra/${index}.webp`);
+    expect(() => planReleaseAssets(manifest, [...files, ...extras])).toThrow(/at most 1000/);
+  });
+
   it('maps every file, sorted, including extra files such as JPEG fallbacks', () => {
     const assets = planReleaseAssets(manifest, [...files].reverse());
     expect(assets.map((asset) => asset.path)).toEqual([...files].sort());

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { FIXTURES, fixtureFetch } from '@carved/fixtures';
 import { encodeBase64 } from '@carved/render';
-import { parseManifest, releaseAssetName } from '@carved/style-packs';
+import { allFramePaths, parseManifest, releaseAssetName } from '@carved/style-packs';
 
 import { parseInputs } from '../src/inputs';
 import type { DownloadFetch } from '../src/release-frames';
@@ -150,23 +150,33 @@ describe('run', () => {
 
       expect(written).toHaveLength(3);
       const dark = await readFile(join(workingDir, 'dark.svg'), 'utf8');
-      const darkFrame = `statues/laocoon-01/dark/${written[1]?.summary.stage}.webp`;
-      expect(dark).toContain(`data:image/webp;base64,${encodeBase64(fakeFrame(darkFrame))}`);
 
       const downloaded = release.requests.map((url) => url.slice(url.lastIndexOf('/') + 1));
       expect(new Set(downloaded).size).toBe(downloaded.length);
-      expect(downloaded.length).toBeGreaterThan(0);
-      // At most 2 frames per monthly SVG, plus 4 key stages × 2 themes for the Wrapped one.
-      expect(downloaded.length).toBeLessThanOrEqual(2 + 2 + 8);
-      expect(downloaded).toContain(releaseAssetName(darkFrame));
-      expect(release.requests[0]).toMatch(
-        /^https:\/\/github\.com\/adriandbf\/github-carved\/releases\/download\/pack-photoreal-marble-v1\.0\.0\//,
+      // Per monthly SVG: last month's frame plus this month's at every sway angle.
+      // The Wrapped one adds 4 key stages × 2 themes.
+      const perMonthly = 1 + manifest.angles.length;
+      expect(downloaded.length).toBeLessThanOrEqual(2 * perMonthly + 8);
+
+      const stage = String(written[1]?.summary.stage);
+      const darkSway = allFramePaths(manifest).filter(
+        (path) =>
+          path.startsWith(`statues/laocoon-01/dark/${stage}`) &&
+          downloaded.includes(releaseAssetName(path)),
+      );
+      expect(darkSway).toHaveLength(manifest.angles.length);
+      for (const frame of darkSway)
+        expect(dark).toContain(`data:image/webp;base64,${encodeBase64(fakeFrame(frame))}`);
+      expect(release.requests[0]).toContain(
+        `/releases/download/pack-photoreal-marble-v${manifest.version}/`,
       );
 
       // The next run finds every frame in the cache and renders the same bytes offline.
       await run(config(outputs, PHOTOREAL), deps({ packsDir: packs }, noNetwork));
       expect(await readFile(join(workingDir, 'dark.svg'), 'utf8')).toBe(dark);
-      expect(logs.at(-4)).toMatch(/photoreal-marble@1\.0\.0: (\d+) of \1 frame\(s\) cached\.$/);
+      expect(logs.at(-4)).toMatch(
+        new RegExp(`photoreal-marble@${manifest.version}: (\\d+) of \\1 frame\\(s\\) cached\\.$`),
+      );
     } finally {
       await rm(packs, { recursive: true, force: true });
     }
@@ -178,7 +188,7 @@ describe('run', () => {
       const release = fakeRelease(await photorealManifest(), { published: false });
       await expect(
         run(config('a.svg', PHOTOREAL), deps({ packsDir: packs }, release.fetch)),
-      ).rejects.toThrow(/pack-photoreal-marble-v1\.0\.0 .* doesn't exist.*geo-placeholder/);
+      ).rejects.toThrow(/pack-photoreal-marble-v\d+\.\d+\.\d+ .* doesn't exist.*geo-placeholder/);
     } finally {
       await rm(packs, { recursive: true, force: true });
     }

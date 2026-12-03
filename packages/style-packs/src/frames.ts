@@ -10,8 +10,10 @@ export interface FrameRequest {
   readonly statueId: string;
   readonly theme: string;
   readonly stage: number;
-  /** Which finish to use if `stage` is the final stage. */
+  /** Which finish to use, where the pack has finish levels for this stage. */
   readonly finish: FinishLevel;
+  /** Yaw angle in degrees, one of the manifest's angles; defaults to the front view. */
+  readonly angle?: number;
 }
 
 export function findFamily(manifest: StyleManifest, familyId: string): StyleFamily {
@@ -35,14 +37,19 @@ export function isSharedStage(
   return stage < family.branchAt * manifest.stages;
 }
 
-/** Final-stage frames are named `<stage>-<finish>`, every other frame just `<stage>`. */
+/** Whether a stage is rendered in every finish level: from `finishFrom` (default: the final stage). */
+export function hasFinishLevels(manifest: StyleManifest, stage: number): boolean {
+  return stage >= (manifest.finishFrom ?? manifest.stages - 1);
+}
+
+/** Statue frames with finish levels are named `<stage>-<finish>`, others just `<stage>`. */
 export function stageToken(
   manifest: StyleManifest,
   statue: StyleStatue,
   stage: number,
   finish: FinishLevel,
 ): string {
-  if (stage !== manifest.stages - 1) return String(stage);
+  if (!hasFinishLevels(manifest, stage)) return String(stage);
   const available = statue.finishes.includes(finish) ? finish : statue.finishes.at(-1);
   return `${stage}-${available ?? finish}`;
 }
@@ -60,12 +67,21 @@ export function resolveFramePath(manifest: StyleManifest, request: FrameRequest)
       `Pack "${manifest.id}" has no "${theme}" theme (has: ${manifest.themes.join(', ')}).`,
     );
   }
+  const angle = request.angle ?? 0;
+  if (!manifest.angles.includes(angle)) {
+    throw new ManifestError(
+      `Pack "${manifest.id}" has no ${angle}° view (has: ${manifest.angles.join(', ')}).`,
+    );
+  }
   const family = findFamily(manifest, request.familyId);
   const statue = findStatue(family, request.statueId);
   const [template, token] = isSharedStage(manifest, family, stage)
     ? [family.sharedFrames, String(stage)]
     : [statue.frames, stageToken(manifest, statue, stage, request.finish)];
-  return template.replaceAll('{theme}', theme).replaceAll('{stage}', token);
+  return template
+    .replaceAll('{theme}', theme)
+    .replaceAll('{stage}', token)
+    .replaceAll('{angle}', String(angle));
 }
 
 /** Every frame path a pack must contain, for validation and asset generation. */
@@ -76,15 +92,18 @@ export function allFramePaths(manifest: StyleManifest): string[] {
       for (const theme of manifest.themes) {
         for (let stage = 0; stage < manifest.stages; stage++) {
           for (const finish of statue.finishes) {
-            paths.add(
-              resolveFramePath(manifest, {
-                familyId: family.id,
-                statueId: statue.id,
-                theme,
-                stage,
-                finish,
-              }),
-            );
+            for (const angle of manifest.angles) {
+              paths.add(
+                resolveFramePath(manifest, {
+                  familyId: family.id,
+                  statueId: statue.id,
+                  theme,
+                  stage,
+                  finish,
+                  angle,
+                }),
+              );
+            }
           }
         }
       }

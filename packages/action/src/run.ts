@@ -238,9 +238,12 @@ function plannedFramePaths(entry: PlannedOutput): readonly string[] {
   if (entry.kind !== 'svg') return entry.framePaths;
   const { plan } = entry;
   if (plan.kind === 'wrapped') return plan.frames.flatMap((frames) => frames.stagePaths);
-  return plan.frames.flatMap((frames) =>
-    frames.previousPath === null ? [frames.currentPath] : [frames.previousPath, frames.currentPath],
-  );
+  const paths = plan.frames.flatMap((frames) => [
+    ...(frames.previousPath === null ? [] : [frames.previousPath]),
+    frames.currentPath,
+    ...(frames.sway?.paths ?? []),
+  ]);
+  return [...new Set(paths)];
 }
 
 /**

@@ -11,6 +11,8 @@ Options after `--`:
     --samples N        Cycles samples per frame (default 128)
     --voxel SIZE       carving voxel size in normalized units (default 0.005)
     --out DIR          output directory (default: packs/<pack id>)
+    --angles -8,0,8    only render these angles (default: all in the config)
+    --finishes rough   only render these finishes (default: all)
     --manifest-only    only rewrite manifest.json from the family config
 """
 
@@ -29,7 +31,7 @@ import numpy as np  # noqa: E402
 
 from carving import fields  # noqa: E402
 from carving import staging  # noqa: E402
-from carving.config import FINISHES, PACKS_DIR, Family, load_family  # noqa: E402
+from carving.config import FINISHES, PACKS_DIR, Family, has_finishes, load_family  # noqa: E402
 from fetch_sources import sha256_of  # noqa: E402
 
 log = logging.getLogger("sculpt")
@@ -46,6 +48,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--samples", type=int, default=128)
     parser.add_argument("--voxel", type=float, default=0.005)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--angles", type=lambda text: [int(a) for a in text.split(",")])
+    parser.add_argument("--finishes", type=lambda text: text.split(","))
     parser.add_argument("--manifest-only", action="store_true")
     return parser.parse_args(argv)
 
@@ -63,10 +67,9 @@ def check_sources(family: Family) -> None:
 
 
 def frame_paths(family: Family) -> tuple[str, dict[str, str]]:
-    shared = f"families/{family.id}/shared/{{theme}}/{{stage}}.webp"
-    statues = {
-        statue.id: f"statues/{statue.id}/{{theme}}/{{stage}}.webp" for statue in family.statues
-    }
+    name = "{stage}_{angle}.webp" if len(family.angles) > 1 else "{stage}.webp"
+    shared = f"families/{family.id}/shared/{{theme}}/{name}"
+    statues = {statue.id: f"statues/{statue.id}/{{theme}}/{name}" for statue in family.statues}
     return shared, statues
 
 
@@ -78,6 +81,8 @@ def write_manifest(family: Family, out_dir: Path) -> None:
         "stages": family.stages,
         "frameSize": list(family.frame_size),
         "themes": list(family.themes),
+        "angles": list(family.angles),
+        "finishFrom": family.finish_from,
         "families": [
             {
                 "id": family.id,
@@ -114,6 +119,8 @@ def main(argv: list[str]) -> None:
     check_sources(family)
     stages = args.stages if args.stages is not None else list(range(family.stages))
     themes = args.themes or list(family.themes)
+    angles = args.angles or list(family.angles)
+    finishes = args.finishes or list(FINISHES)
     started = time.monotonic()
 
     scene = staging.reset_scene(family.frame_size, args.samples)
@@ -144,12 +151,18 @@ def main(argv: list[str]) -> None:
     }
     shared_template, statue_templates = frame_paths(family)
 
-    def render(relative: str, stage: int) -> None:
-        for theme in themes:
-            studio.use_theme(theme)
-            path = out_dir / relative.replace("{theme}", theme).replace("{stage}", str(stage))
-            size = staging.render_frame(scene, path)
-            log.info("  %s (%d KB)", path.relative_to(out_dir), size // 1024)
+    def render(relative: str, token: str, turned: list) -> None:
+        for angle in angles:
+            staging.set_turn(turned, angle)
+            for theme in themes:
+                studio.use_theme(theme)
+                path = out_dir / (
+                    relative.replace("{theme}", theme)
+                    .replace("{stage}", token)
+                    .replace("{angle}", str(angle))
+                )
+                size = staging.render_frame(scene, path)
+                log.info("  %s (%d KB)", path.relative_to(out_dir), size // 1024)
 
     for stage in stages:
         progress = family.progress(stage)
@@ -161,7 +174,7 @@ def main(argv: list[str]) -> None:
                 grid, fields.shared_stage_field(carving, progress)
             )
             block_object = staging.mesh_object("stone", vertices, triangles, stone["block"])
-            render(shared_template, stage)
+            render(shared_template, str(stage), [block_object])
             staging.remove_object(block_object)
             continue
         for sid, statue_object in statue_objects.items():
@@ -175,13 +188,15 @@ def main(argv: list[str]) -> None:
                 if len(triangles)
                 else None
             )
-            if stage == family.stages - 1:
-                for finish in FINISHES:
+            turned = [statue_object, excess_object]
+            if has_finishes(family, stage):
+                for finish in finishes:
                     statue_object.data.materials[0] = stone[finish]
-                    render(statue_templates[sid], f"{stage}-{finish}")
+                    render(statue_templates[sid], f"{stage}-{finish}", turned)
             else:
                 statue_object.data.materials[0] = stone["carving"]
-                render(statue_templates[sid], stage)
+                render(statue_templates[sid], str(stage), turned)
+            staging.set_turn(turned, 0)
             staging.remove_object(excess_object)
 
     write_manifest(family, out_dir)
