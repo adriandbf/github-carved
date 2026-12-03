@@ -35,6 +35,12 @@ inputs:
     description: Which style pack to use (photoreal-marble or geo-placeholder).
     required: false
     default: photoreal-marble
+  statue:
+    description: >-
+      A statue id from the style pack to always use. By default a statue is picked to suit how you
+      contribute (steady, sprinter, weekender or quiet), read from January to March.
+    required: false
+    default: ''
   caption:
     description: Show the caption strip with the year, progress and statue name.
     required: false

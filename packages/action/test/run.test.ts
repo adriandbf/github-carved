@@ -85,6 +85,7 @@ const config = (
       caption: true,
       pushToBranch: '',
       updateReadme: false,
+      statue: '',
     },
     2026,
   );
@@ -288,5 +289,13 @@ describe('run', () => {
     await expect(
       run({ ...config('a.svg'), pushToBranch: 'output' }, deps({ repo: null })),
     ).rejects.toThrow(/push_to_branch only works inside GitHub Actions/);
+  });
+
+  it('carves the statue the user chose', async () => {
+    const [output] = await run({ ...config('a.svg'), statue: 'spire-01' }, deps());
+    expect(output?.summary.statueId).toBe('spire-01');
+    await expect(run({ ...config('a.svg'), statue: 'zeus-09' }, deps())).rejects.toThrow(
+      /Unknown statue "zeus-09"/,
+    );
   });
 });

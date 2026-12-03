@@ -31,6 +31,7 @@ describe('parseCarvedParams', () => {
       year: 2026,
       mode: 'auto',
       caption: true,
+      statue: null,
     });
   });
 
@@ -43,6 +44,7 @@ describe('parseCarvedParams', () => {
       year: 2024,
       mode: 'wrapped',
       caption: false,
+      statue: null,
     });
   });
 
@@ -68,7 +70,7 @@ describe('responseCacheKey', () => {
     );
     expect(upper).toBe(lower);
     expect(upper).toBe(
-      'https://cache.github-carved.internal/carved/adrian.svg?theme=light&year=2026&mode=auto&caption=true&pack=geo%401.0.0',
+      'https://cache.github-carved.internal/carved/adrian.svg?theme=light&year=2026&mode=auto&caption=true&statue=&pack=geo%401.0.0',
     );
   });
 });
@@ -106,5 +108,14 @@ describe('matchPackFileRoute', () => {
     '/packs/geo@1.0.0/a b.png',
   ])('rejects %s', (path) => {
     expect(matchPackFileRoute(path)).toBeNull();
+  });
+});
+
+describe('statue choice', () => {
+  it('reads ?statue= and rejects malformed ids', () => {
+    expect(parseCarvedParams('adrian', query('statue=spire-01'), 2026).statue).toBe('spire-01');
+    expect(() => parseCarvedParams('adrian', query('statue=../x'), 2026)).toThrow(
+      /Not a valid statue id/,
+    );
   });
 });
