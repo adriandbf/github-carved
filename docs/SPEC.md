@@ -301,7 +301,7 @@ Six phases, in order. Each one ends with a working, tested state. The placeholde
 - [x] `geo-placeholder` pack: procedurally generated stage frames (a block carving into a simple shape), with 2 statues and a shared rough-out
 - [x] `render` builds monthly SVGs with crossfade + chip overlay and light/dark themes; snapshot tests; byte-identical across runs
 - [x] Action bundled to `dist/`, with a CI check that fails if `dist/` is stale
-- [ ] Tested live on Adrian's own profile repo through the `output` branch
+- [x] Tested live on Adrian's own profile repo through the `output` branch (runs daily since 2026-12-02)
 
 ### Phase 3 — Hosted endpoint
 
@@ -314,7 +314,7 @@ Six phases, in order. Each one ends with a working, tested state. The placeholde
 - [x] `tools/sculpt` pipeline reproduces one family from source models with one command (photoreal-marble 3.0.0: six busts, see below)
 - [x] Frames meet the size budget; manifest validates; `CREDITS.md` generated
 - [x] Adrian signs off on the look of every stage and finish level (signed off 2026-12-01 for the Laocoön; pack released as photoreal-marble 1.0.0)
-- [ ] Action renders `photoreal-marble` from the pack's release assets — download and caching built and tested with mocked releases; the `pack-photoreal-marble-v1.0.0` release and the R2 upload still need to be run
+- [x] Action renders `photoreal-marble` from the pack's release assets (released per statue from 3.0.0); the hosted endpoint serves the frames as Worker static assets instead of R2, see the deployment note
 
 ### Pack 3.0.0 — more busts (2026-12-03)
 
@@ -331,7 +331,8 @@ Six phases, in order. Each one ends with a working, tested state. The placeholde
 ### Phase 6 — Demo site and launch
 
 - [x] Next.js site: preview, copy snippets, Wrapped page, statue credits (static export in `apps/web`; the Wrapped page itself is served by the endpoint on the same domain)
-- [ ] Marketplace listing, `v1` tag, Changesets release flow — release flow done (`.github/workflows/release.yml`, `scripts/release-action.sh`); the listing and the first `v1` release are pending the repository going public
+- [x] `v1` tag and Changesets release flow (`.github/workflows/release.yml`, `scripts/release-action.sh`); `v1` points at the latest 1.x release
+- [ ] Marketplace listing (the repository is public; publishing needs the owner to accept the Marketplace agreement on a release)
 - [x] Project README with an animated GIF at the top, a hosted vs Action comparison, and an FAQ (including the 60-day schedule note)
 
 ## Gotchas, conventions and future work
@@ -354,7 +355,6 @@ Six phases, in order. Each one ends with a working, tested state. The placeholde
 
 ### Future work (not in v1)
 
-- Commit-based statue assignment (`commits-v1`) at the branch point
 - More style packs: low-poly, sketch, bronze
 - More families: full figures, reliefs
 - Year gallery page and gallery SVG
