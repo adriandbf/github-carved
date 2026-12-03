@@ -1,3 +1,4 @@
+import { CONTRIBUTOR_STYLES } from '@carved/core';
 import { z } from 'zod';
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -26,6 +27,8 @@ const statueSchema = z.object({
   frames: frameTemplate,
   finishes: z.array(z.enum(FINISH_LEVELS)).min(1),
   credit: creditSchema,
+  /** Contributor styles the statue suits; untagged statues can go to anyone. */
+  styles: z.array(z.enum(CONTRIBUTOR_STYLES)).min(1).optional(),
 });
 
 const familySchema = z.object({

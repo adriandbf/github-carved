@@ -3,7 +3,7 @@
 Every statue rendered by GitHub Carved comes from one of the sources below. This file is
 generated from the style pack manifests by `pnpm credits`; do not edit it by hand.
 
-## geo-placeholder 1.0.0
+## geo-placeholder 1.1.0
 
 | Statue | Family | Source | License |
 | --- | --- | --- | --- |
