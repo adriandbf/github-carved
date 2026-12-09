@@ -1,5 +1,11 @@
 # @carved/action
 
+## 1.4.1
+
+### Patch Changes
+
+- 9df0a18: Carve the photoreal-marble busts organically from the top down, without boxy facets (pack 3.0.1).
+
 ## 1.4.0
 
 ### Minor Changes
