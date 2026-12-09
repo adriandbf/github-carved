@@ -323,6 +323,11 @@ Six phases, in order. Each one ends with a working, tested state. The placeholde
 - The new busts have `fromYear: 2027`: a statue is assigned automatically only from that year, so adding statues in December doesn't change anyone's 2026 statue before the reveal. Anyone can still pick one by id.
 - The pack is released per statue, so no release goes over the 1,000-asset limit.
 
+### Pack 3.0.1 — organic carving (2026-12-09)
+
+- The statue phase works from the top down: the head is finished while the shoulders and base are still rough, so the face shows a few stages before the end instead of the whole bust appearing at the final stage.
+- The carve-order noise shrinks near the statue's surface, so it no longer holds a lumpy shell of stone until the last cut, and it eases smoothly between lattice cells, which removes the boxy facets.
+
 ### Phase 5 — Wrapped
 
 - [x] Wrapped README SVG under 1 MB, plus the `/wrapped` web page, MP4/GIF export and 1200×630 share image
