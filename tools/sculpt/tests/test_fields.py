@@ -82,6 +82,23 @@ class FieldsTest(unittest.TestCase):
         halfway = np.count_nonzero(inside < 0.4) / inside.size
         self.assertAlmostEqual(halfway, 0.5, delta=0.05)
 
+    def test_noise_does_not_hold_back_the_stone_nearest_the_surface(self) -> None:
+        distance = np.linspace(0, 1, 1000, dtype=np.float32).reshape(10, 10, 10)
+        region = np.ones_like(distance, dtype=bool)
+        noise = np.where(np.arange(1000).reshape(10, 10, 10) % 2 == 0, 0.9, -0.9)
+        times = fields.removal_times(distance, region, noise.astype(np.float32), 0.0, 1.0, 0.97)
+        # Only the very nearest stone is left for the last cut, not a noisy shell...
+        self.assertLess(np.count_nonzero(times >= 0.97 - 1e-6) / times.size, 0.01)
+        # ...and the closest twentieth comes off in the last tenth of the phase.
+        self.assertGreater(float(times.flat[:50].min()), 0.87)
+
+    def test_noise_is_smooth_across_lattice_cells(self) -> None:
+        grid = fields.VoxelGrid.around(np.zeros(3), np.ones(3) * 0.2, 0.005, pad=0)
+        noise = fields.value_noise(grid, 0.05, np.random.default_rng(1))[:, 0, 0]
+        slope = np.diff(noise)
+        # Without creases along the lattice the slope never jumps between neighbouring voxels.
+        self.assertLess(float(np.abs(np.diff(slope)).max()), 0.05)
+
     def test_shared_phase_starts_with_the_block_and_ends_at_the_envelope(self) -> None:
         grid, block, envelope, _, noise = setup_scene()
         carving = fields.shared_fields(grid, block, envelope, noise, 0.3)
@@ -100,6 +117,16 @@ class FieldsTest(unittest.TestCase):
         final = fields.excess_stage_field(carving, statue, times, scale, 1.0)
         vertices, triangles = fields.polygonize(grid, final)
         self.assertEqual(len(triangles), 0)
+
+    def test_statue_phase_finishes_the_top_before_the_base(self) -> None:
+        grid, block, envelope, statue, noise = setup_scene()
+        carving = fields.shared_fields(grid, block, envelope, noise, 0.3)
+        times, _ = fields.statue_times(carving, statue, np.zeros_like(noise), 0.3)
+        skin = (statue > 0) & (statue < 2 * VOXEL) & (envelope <= 0) & (block < 0)
+        heights = np.broadcast_to(grid.centres(2).reshape(1, 1, -1), grid.shape)
+        top = times[skin & (heights > 0.9)]
+        bottom = times[skin & (heights < 0.3)]
+        self.assertLess(float(np.median(top)), float(np.median(bottom)))
 
     def test_polygonize_returns_a_closed_surface(self) -> None:
         grid, block, _, _, _ = setup_scene()

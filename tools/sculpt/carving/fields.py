@@ -22,6 +22,9 @@ LATEST_STATUE_CUT = 0.97
 NOISE_WEIGHT = 0.25
 #: Value-noise cell sizes (in model units) and their weights: big chunks plus finer bites.
 NOISE_OCTAVES = ((0.08, 0.7), (0.025, 0.3))
+#: How far the statue phase works from the top down, as a share of the carve order: the
+#: head is finished while the shoulders and base are still rough, as a sculptor would.
+WORK_FRONT_WEIGHT = 0.35
 #: Keeps the leftover stone a hair outside the statue so the two surfaces never coincide.
 STATUE_CLEARANCE_VOXELS = 0.5
 
@@ -89,12 +92,18 @@ def value_noise(grid: VoxelGrid, cell: float, rng: np.random.Generator) -> np.nd
     for axis in range(3):
         position = np.arange(grid.shape[axis], dtype=np.float32) * grid.voxel_size / cell
         lower = np.floor(position).astype(int)
-        weight = (position - lower).reshape([-1 if a == axis else 1 for a in range(3)])
+        weight = _fade(position - lower).reshape([-1 if a == axis else 1 for a in range(3)])
         result = (
             np.take(result, lower, axis=axis) * (1 - weight)
             + np.take(result, lower + 1, axis=axis) * weight
         )
     return result.astype(np.float32)
+
+
+def _fade(t: np.ndarray) -> np.ndarray:
+    """Quintic ease between lattice values. Straight blends leave creases along the lattice,
+    which show up as boxy facets on the carved stone."""
+    return t * t * t * (t * (t * 6 - 15) + 10)
 
 
 def carve_noise(grid: VoxelGrid, seed: int) -> np.ndarray:
@@ -111,22 +120,49 @@ def removal_times(
     phase_start: float,
     phase_end: float,
     latest: float,
+    lag: np.ndarray | None = None,
 ) -> np.ndarray:
     """Removal time inside `region`: furthest from the surface first, shifted by noise.
 
     Voxels are ordered by distance rank rather than raw distance, so every stage of the
     phase removes a similar amount of stone. Voxels just above the surface go last, near
-    `phase_start + latest * (phase_end - phase_start)`. Outside `region` the result is +inf.
+    `phase_start + latest * (phase_end - phase_start)`. Near the surface the noise shrinks
+    to the time left before that last cut, so it never holds a lumpy shell of stone back
+    until the final stage; the form shows through the thinning skin instead.
+    `lag` (0-1, optional) holds areas back: stone where it is higher is cut later than its
+    depth alone says, weighted by `WORK_FRONT_WEIGHT`. Outside `region` the result is +inf.
     """
     times = np.full(distance.shape, np.inf, dtype=np.float32)
     values = distance[region]
     if values.size == 0:
         return times
-    rank = np.empty(values.size, dtype=np.float32)
-    rank[np.argsort(values, kind="stable")] = np.linspace(0, 1, values.size, dtype=np.float32)
-    order = np.clip(1 - rank + NOISE_WEIGHT * noise[region], EARLIEST_CUT, latest)
+    rank = _rank(values)
+    key = 1 - rank
+    if lag is not None:
+        key = (1 - WORK_FRONT_WEIGHT) * key + WORK_FRONT_WEIGHT * lag[region]
+        key = _rank(key)
+    depth = EARLIEST_CUT + (latest - EARLIEST_CUT) * key
+    headroom = np.minimum((latest - EARLIEST_CUT) * np.minimum(rank, 1 - key), NOISE_WEIGHT)
+    order = np.clip(depth + headroom * noise[region], EARLIEST_CUT, latest)
     times[region] = phase_start + (phase_end - phase_start) * order
     return times
+
+
+def _rank(values: np.ndarray) -> np.ndarray:
+    """Each value's place in sorted order, spread evenly over 0-1."""
+    rank = np.empty(values.size, dtype=np.float32)
+    rank[np.argsort(values, kind="stable")] = np.linspace(0, 1, values.size, dtype=np.float32)
+    return rank
+
+
+def top_down_lag(grid: VoxelGrid, region: np.ndarray) -> np.ndarray:
+    """0 at the top of `region`, rising to 1 at its bottom."""
+    heights = np.broadcast_to(grid.centres(2).reshape(1, 1, -1), grid.shape)
+    inside = heights[region]
+    if inside.size == 0:
+        return np.zeros(grid.shape, dtype=np.float32)
+    span = max(float(inside.max() - inside.min()), 1e-6)
+    return ((float(inside.max()) - heights) / span).astype(np.float32)
 
 
 @dataclass
@@ -161,11 +197,13 @@ def statue_times(
 ) -> tuple[np.ndarray, float]:
     """The statue phase carves the envelope down to one statue's surface.
 
+    It works from the top down, so the face shows before the base is finished.
     Outside the envelope the shared phase's times still apply (all before `branch`), so
     stone cut in the shared phase stays cut.
     """
     region = (fields.block < 0) & (fields.envelope <= 0) & (statue > 0)
-    times = removal_times(statue, region, noise, branch, 1.0, LATEST_STATUE_CUT)
+    lag = top_down_lag(fields.grid, region)
+    times = removal_times(statue, region, noise, branch, 1.0, LATEST_STATUE_CUT, lag)
     times = np.where(region, times, fields.shared_times).astype(np.float32)
     scale = float(statue[region].max()) if region.any() else 1.0
     return times, scale
